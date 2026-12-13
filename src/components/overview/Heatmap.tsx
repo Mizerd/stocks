@@ -44,7 +44,6 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-// stocks: every stock with its latest quote, today's or not; pending: markets still loading.
 export function Heatmap({ stocks, pending, failed, fx }: { stocks: StockSummary[]; pending: Market[]; failed: Market[]; fx: FxRates | undefined }) {
   const [region, setRegion] = useState(() => remembered<Region>('heatmapRegion', REGIONS, 'US'));
   const [sizeBy, setSizeBy] = useState(() => remembered<SizeBy>('heatmapSize', SIZES, 'cap'));
@@ -52,12 +51,11 @@ export function Heatmap({ stocks, pending, failed, fx }: { stocks: StockSummary[
   const expandButton = useRef<HTMLButtonElement>(null);
   const meta = useHeatmapMeta();
 
-  // A region shows today's session where it has one, otherwise its latest, which the note dates.
   const current = useMemo(() => {
     const today = currentStocks(stocks, new Date());
-    return REGIONS.flatMap((r) => {
-      const fresh = today.filter((s) => s.region === r);
-      return fresh.length > 0 ? fresh : stocks.filter((s) => s.region === r);
+    return REGIONS.flatMap((regionId) => {
+      const fresh = today.filter((stock) => stock.region === regionId);
+      return fresh.length > 0 ? fresh : stocks.filter((stock) => stock.region === regionId);
     });
   }, [stocks]);
   const shown = region;
@@ -81,13 +79,13 @@ export function Heatmap({ stocks, pending, failed, fx }: { stocks: StockSummary[
       fx={fx}
       region={shown}
       sizeBy={sizeBy}
-      onRegion={(r) => {
-        remember('heatmapRegion', r);
-        setRegion(r);
+      onRegion={(regionId) => {
+        remember('heatmapRegion', regionId);
+        setRegion(regionId);
       }}
-      onSize={(s) => {
-        remember('heatmapSize', s);
-        setSizeBy(s);
+      onSize={(size) => {
+        remember('heatmapSize', size);
+        setSizeBy(size);
       }}
       expanded={inOverlay}
       open={expanded}
@@ -99,7 +97,7 @@ export function Heatmap({ stocks, pending, failed, fx }: { stocks: StockSummary[
     <>
       <section className="pnl" inert={expanded}>{panel(false)}</section>
       {expanded && (
-        <div className="hm-full" role="dialog" aria-modal="true" onKeyDown={(e) => e.key === 'Escape' && setExpanded(false)}>
+        <div className="hm-full" role="dialog" aria-modal="true" onKeyDown={(event) => event.key === 'Escape' && setExpanded(false)}>
           {panel(true)}
         </div>
       )}
@@ -109,9 +107,7 @@ export function Heatmap({ stocks, pending, failed, fx }: { stocks: StockSummary[
 
 interface PanelProps {
   stocks: StockSummary[];
-  // The region's stocks are still on their way.
   loading: boolean;
-  // Every market of the region failed to load (a retry is on its way).
   failed: boolean;
   meta: HeatmapMeta | null | undefined;
   fx: FxRates | undefined;
@@ -119,7 +115,6 @@ interface PanelProps {
   sizeBy: SizeBy;
   onRegion(region: Region): void;
   onSize(size: SizeBy): void;
-  // This panel is the expanded view; `open`: the expanded view is showing.
   expanded: boolean;
   open: boolean;
   onExpand(open: boolean): void;
@@ -128,7 +123,7 @@ interface PanelProps {
 
 function Panel({ stocks, loading, failed, meta, fx, region, sizeBy, onRegion, onSize, expanded, open, onExpand, expandButton }: PanelProps) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const noteId = useId();
   const [ref, width] = useWidth();
   const close = useRef<HTMLButtonElement>(null);
@@ -139,7 +134,7 @@ function Panel({ stocks, loading, failed, meta, fx, region, sizeBy, onRegion, on
   const ready = !loading && meta !== undefined && (fx !== undefined || size === 'equal');
 
   const board = useMemo(
-    () => buildBoard(stocks.filter((s) => s.region === region), meta ?? null, fx, size, limit),
+    () => buildBoard(stocks.filter((stock) => stock.region === region), meta ?? null, fx, size, limit),
     [stocks, region, meta, fx, size, limit],
   );
   const height = expanded && !stacked ? Math.max(320, window.innerHeight - 230) : undefined;
@@ -153,11 +148,11 @@ function Panel({ stocks, loading, failed, meta, fx, region, sizeBy, onRegion, on
   const sharesDay = sharesDays.filter(Boolean).sort()[0];
   const day = (iso: string) => `${iso}T12:00:00Z`;
   const note = [
-    board.sessionDay && t('heatmap.session', { d: f.weekdayDate(board.sessionDay) }),
+    board.sessionDay && t('heatmap.session', { d: format.weekdayDate(board.sessionDay) }),
     size === 'equal' ? t('heatmap.noteEqual') : size === 'traded' ? t('heatmap.noteTraded') : region === 'US' ? t('heatmap.noteCapUs') : t('heatmap.noteCap'),
-    size === 'cap' && region !== 'US' && sharesDay && t('heatmap.sharesAsOf', { d: f.date(day(sharesDay), 'UTC') }),
-    board.shown < board.total && t('heatmap.shown', { n: f.num(board.shown, 0), total: f.num(board.total, 0) }),
-    board.unsized > 0 && t('heatmap.unsized', { k: f.num(board.unsized, 0) }),
+    size === 'cap' && region !== 'US' && sharesDay && t('heatmap.sharesAsOf', { d: format.date(day(sharesDay), 'UTC') }),
+    board.shown < board.total && t('heatmap.shown', { n: format.num(board.shown, 0), total: format.num(board.total, 0) }),
+    board.unsized > 0 && t('heatmap.unsized', { k: format.num(board.unsized, 0) }),
     placed.tiles.some((p) => p.tier === 'xl' && p.tile.logo) && t('heatmap.logos'),
   ].filter(Boolean).join(' ');
 
@@ -170,9 +165,9 @@ function Panel({ stocks, loading, failed, meta, fx, region, sizeBy, onRegion, on
             label={t('heatmap.region')}
             value={region}
             onChange={onRegion}
-            options={REGIONS.map((r) => ({ value: r, label: t(`screener.reg.${r}`) }))}
+            options={REGIONS.map((regionId) => ({ value: regionId, label: t(`screener.reg.${regionId}`) }))}
           />
-          <Seg label={t('heatmap.size')} value={sizeBy} onChange={onSize} options={SIZES.map((s) => ({ value: s, label: t(`heatmap.${SIZE_LABEL[s]}`) }))} />
+          <Seg label={t('heatmap.size')} value={sizeBy} onChange={onSize} options={SIZES.map((size) => ({ value: size, label: t(`heatmap.${SIZE_LABEL[size]}`) }))} />
         </div>
         {expanded ? (
           <button ref={close} type="button" className="icon-btn" aria-label={t('heatmap.close')} title={t('heatmap.close')} onClick={() => onExpand(false)}>

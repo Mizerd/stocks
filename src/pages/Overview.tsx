@@ -18,18 +18,17 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { marketName, useMarket } from '../lib/universe';
 
 const HIGHLIGHTS = ['AAPL', 'MSFT', 'NVDA', 'ASML.AS', 'NOVO-B.CO', 'MC.PA', 'IGN1L.VS', 'TEL1L.VS'];
-// The tape runs through the hand-checked catalogue rather than the whole universe.
-const TAPE = new Set(STOCKS.map((s) => s.symbol));
+const TAPE = new Set(STOCKS.map((stock) => stock.symbol));
 
 // While some markets are still loading, the brief counts the ones in and says which are not.
 function Brief({ stocks, sectors, pending }: { stocks: StockSummary[]; sectors: SectorMove[]; pending: Market[] }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const byMove = [...sectors].sort((a, b) => b.changePct - a.changePct);
   const best = byMove[0];
   const worst = byMove[byMove.length - 1];
-  const counts = { adv: f.num(stocks.filter((s) => s.changePct > 0).length, 0), n: f.num(stocks.length, 0) };
-  const latest = stocks.reduce((max, s) => (s.time > max ? s.time : max), stocks[0].time);
+  const counts = { adv: format.num(stocks.filter((stock) => stock.changePct > 0).length, 0), n: format.num(stocks.length, 0) };
+  const latest = stocks.reduce((max, stock) => (stock.time > max ? stock.time : max), stocks[0].time);
   const headline =
     best.changePct > 0 && worst.changePct < 0
       ? t('overview.lead', { ...counts, best: t(`overview.sec.${best.sector}`), worst: t(`overview.sec.${worst.sector}`) })
@@ -37,7 +36,7 @@ function Brief({ stocks, sectors, pending }: { stocks: StockSummary[]; sectors: 
   return (
     <>
       <p className="lbl" style={{ margin: '0 0 10px' }}>
-        {t('overview.leadK', { t: f.stamp(latest) })}
+        {t('overview.leadK', { t: format.stamp(latest) })}
         {pending.length > 0 && ` · ${t('overview.pending', { list: pending.map(marketName).join('; ') })}`}
       </p>
       <h1 className="ser brief">
@@ -51,32 +50,28 @@ export function Overview() {
   const { t, lang } = useT();
   usePageTitle(t('common.n1'));
   const { stocks, failed, pending, error } = useMarket();
-  const listed = useMyList().entries.map((e) => e.symbol);
-  // Sparklines need each stock's own summary; the visitor's list shares the requests with the highlights.
+  const listed = useMyList().entries.map((item) => item.symbol);
   const histories = useSummaries([...new Set([...listed, ...HIGHLIGHTS])]);
   const { indices, loading: indicesLoading } = useIndices();
   const fx = useFx();
   const news = useNews(lang);
 
-  // The index chart waits for the index quotes; its data loads meanwhile.
   useEffect(() => {
     fetchJson(historyPath(INDICES[0].symbol, '1D')).catch(() => undefined);
   }, []);
 
   if (error) return <main className="wrap page"><ErrorNotice height={420} /></main>;
 
-  // Today's picture uses only quotes from each exchange's latest session.
   const today = currentStocks(stocks, new Date());
   const sectors = sectorMoves(today);
-  const bySymbol = new Map(stocks.map((s) => [s.symbol, s]));
-  // The bulk quote with the summary's sparkline, or the summary alone when the bulk list lacks the stock.
+  const bySymbol = new Map(stocks.map((stock) => [stock.symbol, stock]));
   const rows = (symbols: string[]) => symbols.flatMap((symbol) => {
     const quote = bySymbol.get(symbol);
     const full = histories.get(symbol);
     return quote ? [withHistory(quote, full)] : full ? [full] : [];
   });
   const mine = rows(listed);
-  const tape = stocks.filter((s) => TAPE.has(s.symbol));
+  const tape = stocks.filter((stock) => TAPE.has(stock.symbol));
 
   return (
     <>

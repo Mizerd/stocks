@@ -12,7 +12,7 @@ type Tab = 'gainers' | 'losers' | 'active';
 
 export function Movers({ stocks, fx }: { stocks: StockSummary[]; fx: FxRates | undefined }) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const [tab, setTab] = useState<Tab>('gainers');
   const labels = list('overview.mv');
 
@@ -20,17 +20,17 @@ export function Movers({ stocks, fx }: { stocks: StockSummary[]; fx: FxRates | u
   if (tab === 'active') {
     rows = stocks
       .map((stock) => ({ stock, figure: turnoverEur(stock, fx) ?? 0 }))
-      .filter((r) => r.figure > 0)
+      .filter((row) => row.figure > 0)
       .sort((a, b) => b.figure - a.figure);
   } else {
     const sign = tab === 'gainers' ? 1 : -1;
     rows = stocks
-      .filter((s) => s.changePct * sign > 0)
+      .filter((stock) => stock.changePct * sign > 0)
       .sort((a, b) => (b.changePct - a.changePct) * sign)
       .map((stock) => ({ stock, figure: stock.changePct }));
   }
   rows = rows.slice(0, 5);
-  const largest = Math.max(...rows.map((r) => Math.abs(r.figure)), 0);
+  const largest = Math.max(...rows.map((row) => Math.abs(row.figure)), 0);
 
   return (
     <section className="pnl">
@@ -53,7 +53,6 @@ export function Movers({ stocks, fx }: { stocks: StockSummary[]; fx: FxRates | u
             {...prefetchProps(stock.symbol)}
           >
             <span className="num" style={{ fontSize: 13, fontWeight: 600 }}>{shortSymbol(stock.symbol)}</span>
-            {/* The bar sits under the name, so the name keeps the row's width. */}
             <span style={{ minWidth: 0 }}>
               <span className="clip" style={{ display: 'block', fontSize: 13, color: 'var(--ink2)' }}>{stock.name}</span>
               <span style={{ display: 'block', height: 4, marginTop: 4, borderRadius: 2, overflow: 'hidden', background: 'var(--sel)' }}>
@@ -66,7 +65,7 @@ export function Movers({ stocks, fx }: { stocks: StockSummary[]; fx: FxRates | u
               </span>
             </span>
             <span className={`num ${tab === 'active' ? '' : direction(figure)}`} style={{ minWidth: 64, fontSize: 13, fontWeight: 500, textAlign: 'right' }}>
-              {tab === 'active' ? `${f.big(figure)} €` : f.pct(figure)}
+              {tab === 'active' ? `${format.big(figure)} €` : format.pct(figure)}
             </span>
           </Link>
         ))}

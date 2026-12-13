@@ -14,13 +14,13 @@ import { LivePill } from '../LivePill';
 const SECONDS_PER_ITEM = 5.5;
 
 function TapeItem({ item, hidden }: { item: StockSummary; hidden: boolean }) {
-  const f = useFormat();
+  const format = useFormat();
   const flash = useFlash(item.price);
   return (
     <Link to={`/stock/${item.symbol}`} className="tape-item num" tabIndex={hidden ? -1 : undefined} {...prefetchProps(item.symbol)}>
       <span style={{ fontWeight: 600 }}>{item.kind === 'index' ? item.name : shortSymbol(item.symbol)}</span>
-      <span key={flash.tick} className={flash.className} style={{ color: 'var(--ink2)' }}>{f.price(item.price)}</span>
-      <span className={direction(item.changePct)} style={{ fontWeight: 500 }}>{f.pct(item.changePct)}</span>
+      <span key={flash.tick} className={flash.className} style={{ color: 'var(--ink2)' }}>{format.price(item.price)}</span>
+      <span className={direction(item.changePct)} style={{ fontWeight: 500 }}>{format.pct(item.changePct)}</span>
     </Link>
   );
 }

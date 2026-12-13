@@ -57,10 +57,10 @@ const IndexSvg = memo(function IndexSvg({ points, baseY, tone, label }: PlotProp
 
 function IndexChart({ index, history, range }: { index: StockSummary; history: History; range: Range }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const candles = history.candles.slice(history.warmup);
   const base = history.prevClose ?? candles[0].c;
-  const closes = candles.map((c) => c.c);
+  const closes = candles.map((candle) => candle.c);
   const scale = scaleOf([...closes, base], 0.08);
 
   // On 1D the line only covers the part of the session that has already traded.
@@ -71,7 +71,7 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
   const end = intraday ? session.closesAt.getTime() : candles[candles.length - 1].t;
   const xOf = (time: number) => (end > start ? ((time - start) / (end - start)) * W : 0);
 
-  const points = useMemo(() => candles.map((c): XY => [xOf(c.t), yOf(c.c, scale, H)]), [history]);
+  const points = useMemo(() => candles.map((candle): XY => [xOf(candle.t), yOf(candle.c, scale, H)]), [history]);
   const baseY = yOf(base, scale, H);
   const last = points[points.length - 1];
   const change = ((closes[closes.length - 1] - base) / base) * 100;
@@ -81,9 +81,9 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
     ? timeTicks(start, end, 5)
     : spread(candles.length, 5).map((i) => candles[i].t);
   const xLabel = (time: number) => {
-    if (intraday) return f.time(time);
+    if (intraday) return format.time(time);
     if (range === '5Y') return String(new Date(time).getUTCFullYear());
-    return range === '1Y' ? f.month(time) : f.dateShort(time, 'UTC');
+    return range === '1Y' ? format.month(time) : format.dateShort(time, 'UTC');
   };
 
   const shares = useMemo(() => points.map(([x]) => x / W), [points]);
@@ -93,8 +93,8 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
   const marks = {
     hover: markOf(selection.hover),
     anchor: markOf(selection.anchor),
-    price: (value: number) => f.num(value),
-    date: (time: number) => (intraday ? f.time(time) : f.date(time, 'UTC')),
+    price: (value: number) => format.num(value),
+    date: (time: number) => (intraday ? format.time(time) : format.date(time, 'UTC')),
   };
 
   return (
@@ -105,7 +105,7 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
       </div>
       <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
         <div className="plot-ix" style={{ position: 'relative', flex: '1 1 0%', minWidth: 0, borderBottom: '1px solid var(--ink3)' }}>
-          <IndexSvg points={points} baseY={baseY} tone={toneOf(change)} label={`${index.name} ${t('overview.chart')}, ${range}: ${f.pct(change)}`} />
+          <IndexSvg points={points} baseY={baseY} tone={toneOf(change)} label={`${index.name} ${t('overview.chart')}, ${range}: ${format.pct(change)}`} />
           {intraday && (
             <span
               className={history.session?.kind === 'previous' ? undefined : 'live'}
@@ -122,7 +122,7 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
                 padding: '0 6px 0 0', fontSize: 11, fontWeight: 500, color: 'var(--brass)', background: 'var(--paper)', whiteSpace: 'nowrap',
               }}
             >
-              {t(intraday ? 'overview.base1' : 'overview.baseN')} <span className="num">{f.num(base)}</span>
+              {t(intraday ? 'overview.base1' : 'overview.baseN')} <span className="num">{format.num(base)}</span>
             </span>
           )}
           <div
@@ -138,7 +138,7 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
         <div className="num plot-ix" style={{ position: 'relative', flex: 'none', width: 60, fontSize: 11, color: 'var(--ink3)', textAlign: 'right' }}>
           {ticks.map((tick) => (
             <span key={tick} style={{ position: 'absolute', right: 0, top: `${(yOf(tick, scale, H) / H) * 100}%`, transform: 'translateY(-50%)' }}>
-              {f.num(tick, 0, tick < 100 ? 2 : 0)}
+              {format.num(tick, 0, tick < 100 ? 2 : 0)}
             </span>
           ))}
         </div>
@@ -156,7 +156,7 @@ function IndexChart({ index, history, range }: { index: StockSummary; history: H
 
 export function IndexPanel({ indices }: { indices: StockSummary[] }) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const [selected, setSelected] = useState(indices[0].symbol);
   const [range, setRange] = useState<Range>('1D');
   const index = indices.find((i) => i.symbol === selected) ?? indices[0];
@@ -177,9 +177,9 @@ export function IndexPanel({ indices }: { indices: StockSummary[] }) {
         {indices.map((ix) => (
           <button key={ix.symbol} className={`ix${ix.symbol === index.symbol ? ' on' : ''}`} aria-pressed={ix.symbol === index.symbol} onClick={() => setSelected(ix.symbol)}>
             <span className="lbl">{ix.name}</span>
-            <span className="num" style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.01em' }}>{f.num(ix.price)}</span>
+            <span className="num" style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.01em' }}>{format.num(ix.price)}</span>
             <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <span className={`num ${direction(ix.changePct)}`} style={{ fontSize: 12.5, fontWeight: 500 }}>{f.pct(ix.changePct)}</span>
+              <span className={`num ${direction(ix.changePct)}`} style={{ fontSize: 12.5, fontWeight: 500 }}>{format.pct(ix.changePct)}</span>
               <Sparkline values={ix.spark} change={ix.spark[ix.spark.length - 1] - ix.spark[0]} width={64} height={20} />
             </span>
           </button>
@@ -190,15 +190,15 @@ export function IndexPanel({ indices }: { indices: StockSummary[] }) {
         <div style={{ minWidth: 0 }}>
           <h2 className="ser pnl-title sm">{index.name}</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 14px', marginTop: 4 }}>
-            <span className="num" style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.15 }}>{f.num(index.price)}</span>
+            <span className="num" style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.15 }}>{format.num(index.price)}</span>
             <span className={`num ${direction(changePct)}`} style={{ fontSize: 15, fontWeight: 500 }}>
-              {f.signed(change)} ({f.pct(changePct)})
+              {format.signed(change)} ({format.pct(changePct)})
             </span>
             <span style={{ fontSize: 12, color: 'var(--ink3)' }}>{periods[RANGES.indexOf(range)]}</span>
             <FreshnessNote freshness={index.freshness} time={index.time} />
           </div>
         </div>
-        <Seg label={t('common.rgLabel')} value={range} onChange={setRange} options={RANGES.map((r, i) => ({ value: r, label: rangeLabels[i] }))} />
+        <Seg label={t('common.rgLabel')} value={range} onChange={setRange} options={RANGES.map((option, i) => ({ value: option, label: rangeLabels[i] }))} />
       </div>
 
       {history.loading && <Loading height={PLACEHOLDER_HEIGHT} />}

@@ -24,7 +24,6 @@ export function News({ items }: { items: NewsItem[] }) {
           {t('overview.allNews')}
         </a>
       </div>
-      {/* Eight stories fill two rows on wide screens; narrower screens show the first four. */}
       <div className="news">
         {items.slice(0, 8).map((item) => (
           <article key={item.link} style={{ borderTop: '1px solid var(--hair)', paddingTop: 14 }}>

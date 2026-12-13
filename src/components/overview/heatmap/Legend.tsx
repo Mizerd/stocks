@@ -3,7 +3,6 @@ import { EDGES, type Step } from '../../../lib/heatmap';
 import { useFormat } from '../../../lib/format';
 
 const STEPS: Step[] = ['d6', 'd5', 'd4', 'd3', 'd2', 'd1', 'flat', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6'];
-// Edges of the scale from −3 up to +3, each with its place in swatch widths from the left; 0 sits under the flat swatch.
 const TICKS = [
   ...[...EDGES].reverse().map((edge, i) => ({ value: -edge, at: i + 1 })),
   { value: 0, at: 6.5 },
@@ -12,11 +11,10 @@ const TICKS = [
 
 export function Legend() {
   const { t } = useT();
-  const f = useFormat();
-  const tick = (value: number) => f.signed(value, 0, 2);
-  // Hidden text for screen readers: what range of moves each swatch stands for.
+  const format = useFormat();
+  const tick = (value: number) => format.signed(value, 0, 2);
   const range = (i: number) => {
-    if (STEPS[i] === 'flat') return f.pct(0);
+    if (STEPS[i] === 'flat') return format.pct(0);
     const level = i < 6 ? 6 - i : i - 6;
     const low = [0, ...EDGES][level - 1];
     const high = [...EDGES, Infinity][level - 1];
