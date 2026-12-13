@@ -17,13 +17,11 @@ export interface EuronextRow {
 
 const MONTHS = 'JanFebMarAprMayJunJulAugSepOctNovDec';
 // Euronext publishes no sectors in bulk, so only the catalogue's lines are covered.
-const COVERED = new Set(STOCKS.filter((s) => s.provider === 'euronext').map((s) => s.providerId));
+const COVERED = new Set(STOCKS.filter((stock) => stock.provider === 'euronext').map((stock) => stock.providerId));
 
-// The stock directory's table data for one market: one row per line, keyed by its "ISIN-MIC" product code.
 // Cells: name link, ISIN, symbol, market, "EUR <span>price</span>", "1.46%", "13:46 CET<span>11 Nov 2026</span>"
 // (or "13 Nov 2026<span>17:35 CET</span>").
-// Only the `wanted` lines are read.
-export function parseEuronextList(json: any, mic: string, wanted: ReadonlySet<string>): Record<string, EuronextRow> {
+export function parseEuronextList(json: { aaData?: unknown[][] }, mic: string, wanted: ReadonlySet<string>): Record<string, EuronextRow> {
   const rows: Record<string, EuronextRow> = {};
   // Most rows share a handful of trade minutes; each is converted once.
   const instants = new Map<string, string>();
@@ -56,12 +54,12 @@ export function euronextList(mic: string): Promise<Record<string, EuronextRow>> 
   }, LIVE_GRACE);
 }
 
-const listMic = (inst: Instrument) => inst.providerId.split('-')[1];
+const listMic = (instrument: Instrument) => instrument.providerId.split('-')[1];
 
-async function euronextLive(inst: Instrument): Promise<EuronextRow | undefined> {
-  const mic = listMic(inst);
+async function euronextLive(instrument: Instrument): Promise<EuronextRow | undefined> {
+  const mic = listMic(instrument);
   if (!LIST_MICS.includes(mic)) return undefined;
-  return (await euronextList(mic).catch(() => undefined))?.[inst.providerId];
+  return (await euronextList(mic).catch(() => undefined))?.[instrument.providerId];
 }
 
 // Euronext's "download historical data" CSV: four header lines, then
@@ -69,18 +67,18 @@ async function euronextLive(inst: Instrument): Promise<EuronextRow | undefined> 
 export function parseEuronextCsv(csv: string): Candle[] {
   const candles: Candle[] = [];
   for (const line of csv.split('\n')) {
-    const cols = line.trim().split(';');
-    const date = cols[0]?.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const columns = line.trim().split(';');
+    const date = columns[0]?.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     if (!date) continue;
-    const [o, h, l, , c, v] = cols.slice(1).map(Number);
-    if (!(c > 0)) continue;
+    const [open, high, low, , close, volume] = columns.slice(1).map(Number);
+    if (!(close > 0)) continue;
     candles.push({
       t: Date.UTC(Number(date[3]), Number(date[2]) - 1, Number(date[1])),
-      o: o || c,
-      h: h || c,
-      l: l || c,
-      c,
-      v: v > 0 ? v : null,
+      o: open || close,
+      h: high || close,
+      l: low || close,
+      c: close,
+      v: volume > 0 ? volume : null,
     });
   }
   return candles.reverse();
@@ -88,7 +86,6 @@ export function parseEuronextCsv(csv: string): Candle[] {
 
 const factsheetText = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-// Factsheet blocks, for the heatmap data script: "Admitted shares 388,147,751" and "SuperSector 1010, Technology".
 export function parseAdmittedShares(html: string): number | null {
   return num(factsheetText(html).match(/Admitted shares ([\d,]+)/i)?.[1]) || null;
 }
@@ -105,8 +102,8 @@ export function liveQuote(row: EuronextRow) {
 
 export const euronext: Provider = {
   // The live list has no volume or day range; those come from the end-of-day file when it covers the same day.
-  async quote(inst, dailyBars) {
-    const [daily, live] = await Promise.all([dailyBars, euronextLive(inst)]);
+  async quote(instrument, dailyBars) {
+    const [daily, live] = await Promise.all([dailyBars, euronextLive(instrument)]);
     const last = daily[daily.length - 1];
     const prev = daily[daily.length - 2];
     if (live) {
@@ -124,8 +121,8 @@ export const euronext: Provider = {
         ...emptyFundamentals(),
       };
     }
-    if (!last || !prev) throw new UpstreamError(`Euronext returned no prices for ${inst.symbol}`);
-    const ex = EXCHANGES[inst.exchange];
+    if (!last || !prev) throw new UpstreamError(`Euronext returned no prices for ${instrument.symbol}`);
+    const exchange = EXCHANGES[instrument.exchange];
     const quote: Quote = {
       price: last.c,
       change: last.c - prev.c,
@@ -135,7 +132,7 @@ export const euronext: Provider = {
       high: last.h,
       low: last.l,
       volume: last.v,
-      time: zonedTime(isoDay(new Date(last.t)), ex.close, ex.timezone).toISOString(),
+      time: zonedTime(isoDay(new Date(last.t)), exchange.close, exchange.timezone).toISOString(),
       freshness: 'eod',
       ...emptyFundamentals(),
     };
@@ -143,9 +140,9 @@ export const euronext: Provider = {
   },
 
   // The download goes back about two years at most.
-  async daily(inst, years) {
+  async daily(instrument, years) {
     const from = isoDay(daysAgo(Math.round(years * 365.25)));
-    const url = `${BASE}/${inst.providerId}?format=csv&decimal_separator=.&date_form=d/m/Y&adjusted=Y&startdate=${from}&enddate=${isoDay(new Date())}`;
+    const url = `${BASE}/${instrument.providerId}?format=csv&decimal_separator=.&date_form=d/m/Y&adjusted=Y&startdate=${from}&enddate=${isoDay(new Date())}`;
     return parseEuronextCsv(await fetchText(url, 'text/csv'));
   },
 
@@ -153,7 +150,7 @@ export const euronext: Provider = {
     return null;
   },
 
-  async details(inst): Promise<DetailExtras> {
-    return { ...NO_EXTRAS, isin: inst.providerId.split('-')[0] };
+  async details(instrument): Promise<DetailExtras> {
+    return { ...NO_EXTRAS, isin: instrument.providerId.split('-')[0] };
   },
 };

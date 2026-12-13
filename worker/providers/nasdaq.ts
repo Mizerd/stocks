@@ -6,8 +6,7 @@ import { NO_UPCOMING, type DetailExtras, type Intraday, type Provider } from './
 const API = 'https://api.nasdaq.com/api';
 const NEW_YORK = 'America/New_York';
 
-// ttl 0: not kept, for results the caller keeps in parsed form itself.
-async function get(path: string, ttl: number): Promise<any> {
+async function fetchNasdaq(path: string, ttl: number): Promise<any> {
   const url = `${API}${path}`;
   const json = ttl > 0 ? await cachedJson(url, ttl) : JSON.parse(await fetchText(url));
   if (!json.data) throw new UpstreamError(`Nasdaq has no data for ${path}`);
@@ -15,56 +14,72 @@ async function get(path: string, ttl: number): Promise<any> {
 }
 
 // Failing optional calls (fundamentals) must not take the quote down with them.
-async function tryGet(path: string, ttl: number): Promise<any | null> {
+async function fetchOptionalNasdaq(path: string, ttl: number): Promise<any | null> {
   try {
-    return await get(path, ttl);
+    return await fetchNasdaq(path, ttl);
   } catch {
     return null;
   }
 }
 
-const assetClass = (inst: Instrument) => (inst.kind === 'index' ? 'index' : 'stocks');
+const assetClass = (instrument: Instrument) => (instrument.kind === 'index' ? 'index' : 'stocks');
 
-// "Nov 10, 2026 9:34 AM ET" or "Nov 9, 2026" (the close, 16:00) -> ISO instant.
 export function parseNasdaqTime(text: string): string {
   return nasdaqTime(text) ?? new Date().toISOString();
 }
 
 function nasdaqTime(text: string): string | null {
-  const m = text.match(/([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(?: (\d{1,2}):(\d{2}) (AM|PM))?/);
-  if (!m) return null;
-  const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3 + 1;
-  const day = `${m[3]}-${String(month).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
-  let hour = m[4] ? Number(m[4]) % 12 : 16;
-  if (m[6] === 'PM') hour += 12;
-  const hhmm = `${String(hour).padStart(2, '0')}:${m[5] ?? '00'}`;
+  const match = text.match(/([A-Z][a-z]{2}) (\d{1,2}), (\d{4})(?: (\d{1,2}):(\d{2}) (AM|PM))?/);
+  if (!match) return null;
+  const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(match[1]) / 3 + 1;
+  const day = `${match[3]}-${String(month).padStart(2, '0')}-${match[2].padStart(2, '0')}`;
+  let hour = match[4] ? Number(match[4]) % 12 : 16;
+  if (match[6] === 'PM') hour += 12;
+  const hhmm = `${String(hour).padStart(2, '0')}:${match[5] ?? '00'}`;
   return zonedTime(day, hhmm, NEW_YORK).toISOString();
 }
 
-export function parseNasdaqRows(rows: any[]): Candle[] {
-  return rows
-    .map((r) => {
-      const [month, day, year] = r.date.split('/');
-      const c = num(r.close);
-      return {
-        t: Date.UTC(Number(year), Number(month) - 1, Number(day)),
-        o: num(r.open) ?? c,
-        h: num(r.high) ?? c,
-        l: num(r.low) ?? c,
-        c,
-        v: num(r.volume),
-      };
-    })
-    .filter((c): c is Candle => c.c !== null && c.c > 0)
-    .reverse();
+interface NasdaqPriceRow {
+  date: string;
+  close: string;
+  open?: string;
+  high?: string;
+  low?: string;
+  volume?: string;
 }
 
-function trailingEps(epsData: any): number | null {
-  const reported: number[] = (epsData?.earningsPerShare ?? [])
-    .filter((q: any) => q.type === 'PreviousQuarter')
-    .map((q: any) => q.earnings);
-  if (reported.length < 4) return null;
-  return reported.slice(-4).reduce((a, b) => a + b, 0);
+export function parseNasdaqRows(rows: NasdaqPriceRow[]): Candle[] {
+  const candles: Candle[] = [];
+  for (const row of rows) {
+    const close = num(row.close);
+    if (close === null || close <= 0) continue;
+    const [month, day, year] = row.date.split('/').map(Number);
+    candles.push({
+      t: Date.UTC(year, month - 1, day),
+      o: num(row.open) ?? close,
+      h: num(row.high) ?? close,
+      l: num(row.low) ?? close,
+      c: close,
+      v: num(row.volume),
+    });
+  }
+  return candles.reverse();
+}
+
+interface NasdaqQuarter {
+  type: string;
+  period: string;
+  earnings: number;
+  consensus: number | null;
+}
+
+function reportedEarnings(data: { earningsPerShare?: NasdaqQuarter[] } | null) {
+  return (data?.earningsPerShare ?? []).filter((quarter) => quarter.type === 'PreviousQuarter');
+}
+
+function trailingEps(quarters: NasdaqQuarter[]): number | null {
+  if (quarters.length < 4) return null;
+  return quarters.slice(-4).reduce((sum, quarter) => sum + quarter.earnings, 0);
 }
 
 // Before the open and after the close, Nasdaq gives the latest extended-hours trade as primaryData
@@ -105,11 +120,10 @@ export function sessionBar(daily: Candle[], time: string): Candle | null {
 }
 
 const usDay = (text: unknown) => {
-  const m = String(text ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null;
+  const match = String(text ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return match ? `${match[3]}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}` : null;
 };
 
-// "… is expected* to report earnings on  12/09/2026 after market close." or "… is estimated to report earnings on  12/09/2026."
 export function parseEarningsDate(data: any, today: string): Upcoming['earnings'] {
   const text = String(data?.reportText ?? '');
   const day = usDay(text.match(/report earnings on\s+([\d/]+)/)?.[1]);
@@ -118,7 +132,6 @@ export function parseEarningsDate(data: any, today: string): Upcoming['earnings'
   return { day, estimated: /is estimated/.test(text), timing };
 }
 
-// The latest declared dividend, newest row first, while its ex-date or payment is still ahead.
 export function parseNextDividend(data: any, today: string): Upcoming['dividend'] {
   const row = data?.dividends?.rows?.[0];
   const ahead = (text: unknown) => {
@@ -131,95 +144,95 @@ export function parseNextDividend(data: any, today: string): Upcoming['dividend'
 }
 
 export const nasdaq: Provider = {
-  async quote(inst, daily) {
-    const cls = assetClass(inst);
+  async quote(instrument, daily) {
+    const quoteClass = assetClass(instrument);
     const [info, summary, epsData, bars] = await Promise.all([
-      get(`/quote/${inst.providerId}/info?assetclass=${cls}`, 60),
-      inst.kind === 'stock' ? tryGet(`/quote/${inst.providerId}/summary?assetclass=${cls}`, 300) : null,
-      inst.kind === 'stock' ? tryGet(`/quote/${inst.providerId}/eps`, 6 * 3600) : null,
+      fetchNasdaq(`/quote/${instrument.providerId}/info?assetclass=${quoteClass}`, 60),
+      instrument.kind === 'stock' ? fetchOptionalNasdaq(`/quote/${instrument.providerId}/summary?assetclass=${quoteClass}`, 300) : null,
+      instrument.kind === 'stock' ? fetchOptionalNasdaq(`/quote/${instrument.providerId}/eps`, 6 * 3600) : null,
       daily.catch(() => []),
     ]);
     const { price, change, changePct, volume, time, closed, realtime, extended } = parseNasdaqInfo(info);
-    if (price === null) throw new UpstreamError(`Nasdaq returned no price for ${inst.symbol}`);
-    const s = summary?.summaryData ?? {};
-    const [high, low] = String(s.TodayHighLow?.value ?? '').split('/').map(num);
-    const eps = trailingEps(epsData);
+    if (price === null) throw new UpstreamError(`Nasdaq returned no price for ${instrument.symbol}`);
+    const summaryData = summary?.summaryData ?? {};
+    const [high, low] = String(summaryData.TodayHighLow?.value ?? '').split('/').map(num);
+    const eps = trailingEps(reportedEarnings(epsData));
     const bar = sessionBar(bars, time);
     const quote: Quote = {
       price,
       change,
       changePct,
       // Outside the session Nasdaq's previous close is the close shown as the price, and its volumes count extended-hours trades.
-      prevClose: (closed ? null : num(s.PreviousClose?.value)) ?? price - change,
+      prevClose: (closed ? null : num(summaryData.PreviousClose?.value)) ?? price - change,
       open: bar?.o ?? null,
       high: high ?? bar?.h ?? null,
       low: low ?? bar?.l ?? null,
-      volume: roundOrNull(closed ? (bar?.v ?? null) : (volume ?? num(s.ShareVolume?.value))),
+      volume: roundOrNull(closed ? (bar?.v ?? null) : (volume ?? num(summaryData.ShareVolume?.value))),
       time,
       freshness: realtime ? 'realtime' : 'delayed',
-      marketCap: num(s.MarketCap?.value),
+      marketCap: num(summaryData.MarketCap?.value),
       pe: eps && eps > 0 ? price / eps : null,
       eps,
-      dividend: num(s.AnnualizedDividend?.value),
-      dividendYield: num(s.Yield?.value),
-      avgVolume: num(s.AverageVolume?.value),
+      dividend: num(summaryData.AnnualizedDividend?.value),
+      dividendYield: num(summaryData.Yield?.value),
+      avgVolume: num(summaryData.AverageVolume?.value),
       extended,
     };
     return quote;
   },
 
-  async daily(inst, years) {
+  async daily(instrument, years) {
     const from = isoDay(daysAgo(Math.round(years * 365.25)));
     const to = isoDay(new Date());
-    const data = await get(
-      `/quote/${inst.providerId}/historical?assetclass=${assetClass(inst)}&fromdate=${from}&todate=${to}&limit=2000`,
+    const data = await fetchNasdaq(
+      `/quote/${instrument.providerId}/historical?assetclass=${assetClass(instrument)}&fromdate=${from}&todate=${to}&limit=2000`,
       0,
     );
     return parseNasdaqRows(data.tradesTable?.rows ?? []);
   },
 
-  async intraday(inst): Promise<Intraday | null> {
+  async intraday(instrument): Promise<Intraday | null> {
     // Nasdaq answers without data for a few shares (BRK.B): the chart then says there is no intraday series.
-    const data = JSON.parse(await fetchText(`${API}/quote/${inst.providerId}/chart?assetclass=${assetClass(inst)}`)).data;
+    const data = JSON.parse(await fetchText(`${API}/quote/${instrument.providerId}/chart?assetclass=${assetClass(instrument)}`)).data;
     if (!data) return null;
     // The feed stamps points with New York wall-clock time written as if it were UTC.
     // Clocks change at night, so one offset per day holds for the whole session.
     const session: { t: number; price: number }[] = [];
     const premarket: { t: number; price: number }[] = [];
     const offsets = new Map<string, number>();
-    for (const p of data.chart ?? []) {
+    for (const point of data.chart ?? []) {
       // A share without trades yet today gets one point of price 0, stamped now.
-      if (!(p.y > 0)) continue;
-      const wall = new Date(p.x).toISOString();
+      if (!(point.y > 0)) continue;
+      const wall = new Date(point.x).toISOString();
       const hhmm = wall.slice(11, 16);
-      const points = hhmm < US_PREMARKET_OPEN || hhmm > '16:00' ? null : hhmm < '09:30' ? premarket : session;
-      if (!points) continue;
+      if (hhmm < US_PREMARKET_OPEN || hhmm > '16:00') continue;
+      const points = hhmm < '09:30' ? premarket : session;
       const day = wall.slice(0, 10);
       let offset = offsets.get(day);
       if (offset === undefined) {
         offset = zonedTime(day, '12:00', NEW_YORK).getTime() - Date.parse(`${day}T12:00:00Z`);
         offsets.set(day, offset);
       }
-      points.push({ t: Math.floor(p.x / 60000) * 60000 + offset, price: p.y });
+      points.push({ t: Math.floor(point.x / 60000) * 60000 + offset, price: point.y });
     }
     return { candles: bucket(session, 1), prevClose: num(data.previousClose), premarket: bucket(premarket, 1) };
   },
 
-  async details(inst): Promise<DetailExtras> {
-    const id = inst.providerId;
+  async details(instrument): Promise<DetailExtras> {
+    const id = instrument.providerId;
     const [profile, epsData, financials, target] = await Promise.all([
-      tryGet(`/company/${id}/company-profile`, 24 * 3600),
-      tryGet(`/quote/${id}/eps`, 6 * 3600),
-      tryGet(`/company/${id}/financials?frequency=2`, 24 * 3600),
-      tryGet(`/analyst/${id}/targetprice`, 6 * 3600),
+      fetchOptionalNasdaq(`/company/${id}/company-profile`, 24 * 3600),
+      fetchOptionalNasdaq(`/quote/${id}/eps`, 6 * 3600),
+      fetchOptionalNasdaq(`/company/${id}/financials?frequency=2`, 24 * 3600),
+      fetchOptionalNasdaq(`/analyst/${id}/targetprice`, 6 * 3600),
     ]);
 
-    const quarterlyEps: QuarterFigure[] = (epsData?.earningsPerShare ?? [])
-      .filter((q: any) => q.type === 'PreviousQuarter')
-      .map((q: any) => ({ period: q.period, value: q.earnings, estimate: q.consensus }));
+    const quarterlyEps = reportedEarnings(epsData).map((quarter) => ({
+      period: quarter.period, value: quarter.earnings, estimate: quarter.consensus,
+    }));
 
     const income = financials?.incomeStatementTable;
-    const revenueRow = income?.rows?.find((r: any) => r.value1 === 'Total Revenue');
+    const revenueRow = income?.rows?.find((row: any) => row.value1 === 'Total Revenue');
     const quarterlyRevenue: QuarterFigure[] = [];
     if (revenueRow) {
       for (const key of ['value5', 'value4', 'value3', 'value2']) {
@@ -242,13 +255,13 @@ export const nasdaq: Provider = {
     };
   },
 
-  async upcoming(inst): Promise<Upcoming> {
-    if (inst.kind !== 'stock') return NO_UPCOMING;
-    const id = inst.providerId;
+  async upcoming(instrument): Promise<Upcoming> {
+    if (instrument.kind !== 'stock') return NO_UPCOMING;
+    const id = instrument.providerId;
     const [earningsDate, dividends] = await Promise.all([
-      tryGet(`/analyst/${id}/earnings-date`, 6 * 3600),
+      fetchOptionalNasdaq(`/analyst/${id}/earnings-date`, 6 * 3600),
       // Nasdaq has dividend history for its own listings only.
-      inst.exchange === 'XNAS' ? tryGet(`/quote/${id}/dividends?assetclass=stocks`, 6 * 3600) : null,
+      instrument.exchange === 'XNAS' ? fetchOptionalNasdaq(`/quote/${id}/dividends?assetclass=stocks`, 6 * 3600) : null,
     ]);
     const today = zonedParts(new Date(), NEW_YORK).day;
     return { earnings: parseEarningsDate(earningsDate, today), dividend: parseNextDividend(dividends, today) };
@@ -272,38 +285,33 @@ const NOT_A_SHARE = /\d%|preferred (stock|units)|interest in a share|warrants?\b
 const SHARE_CLASS =
   /\s*(\([^)]*\)\s*)?(Class [A-Z] )?(Common (Stock|Shares|Units)|Ordinary Shares?|Capital Stock|(Exchangeable )?Limited Voting Shares|Subordinate Voting Shares|American Deposit[ao]ry Shares|NY Registry Shares|Spons[a-z]* ADR|ADR|ADS|Limited Partnership Units)\b.*$/i;
 
-// "Apple Inc. Common Stock" -> "Apple Inc."
 export const companyName = (name: string) => name.replace(SHARE_CLASS, '').trim();
 
-// The stock screener's download: every share of one exchange with its last close, in one call.
-// Its prices are a session behind while the market trades.
+// The bulk screener prices are a session behind while the market trades.
 export function parseUsScreener(json: any): ScreenerRow[] {
   const rows: ScreenerRow[] = [];
-  for (const r of json?.data?.rows ?? []) {
-    const price = num(r.lastsale);
-    if (price === null || NOT_A_SHARE.test(r.name) || !/^[A-Z][A-Z./]*$/.test(r.symbol)) continue;
+  for (const row of json?.data?.rows ?? []) {
+    const price = num(row.lastsale);
+    if (price === null || NOT_A_SHARE.test(row.name) || !/^[A-Z][A-Z./]*$/.test(row.symbol)) continue;
     rows.push({
-      ticker: r.symbol,
-      name: companyName(r.name),
-      sector: r.sector,
-      industry: r.industry,
+      ticker: row.symbol,
+      name: companyName(row.name),
+      sector: row.sector,
+      industry: row.industry,
       price,
-      change: num(r.netchange) ?? 0,
-      changePct: num(r.pctchange) ?? 0,
-      volume: num(r.volume),
-      marketCap: num(r.marketCap) || null,
+      change: num(row.netchange) ?? 0,
+      changePct: num(row.pctchange) ?? 0,
+      volume: num(row.volume),
+      marketCap: num(row.marketCap) || null,
     });
   }
   return rows;
 }
 
-// Parsed once a minute per data centre: the quotes, the universe and symbol lookups read it.
 export function usScreener(exchange: ExchangeId): Promise<ScreenerRow[]> {
   return shared(`us:screener:${exchange}`, 60, async () => {
     const market = exchange === 'XNAS' ? 'nasdaq' : 'nyse';
-    // Large and mega caps only: several hundred rows instead of seven thousand.
     const url = `${API}/screener/stocks?tableonly=true&download=true&limit=5000&marketcap=mega|large&exchange=${market}`;
-    // The download is a few hundred kilobytes and can be slow far from the US.
     const rows = parseUsScreener(JSON.parse(await fetchText(url, 'application/json', { timeoutMs: 15000 })));
     if (rows.length === 0) throw new UpstreamError(`Nasdaq screener returned no ${market} shares`);
     return rows;
@@ -334,17 +342,17 @@ function closeTime(text: string): number {
 // Live last-sale quotes of up to 20 shares per call.
 export function parseWatchlist(json: any): WatchlistRow[] {
   const rows: WatchlistRow[] = [];
-  for (const r of json?.data ?? []) {
-    const price = num(r.lastSalePrice);
-    const stamp = String(r.lastTradeTimestampDateTime ?? '');
-    const time = /[zZ]|[+-]\d\d:\d\d$/.test(stamp) ? Date.parse(stamp) : closeTime(String(r.lastTradeTimestamp ?? ''));
+  for (const row of json?.data ?? []) {
+    const price = num(row.lastSalePrice);
+    const stamp = String(row.lastTradeTimestampDateTime ?? '');
+    const time = /[zZ]|[+-]\d\d:\d\d$/.test(stamp) ? Date.parse(stamp) : closeTime(String(row.lastTradeTimestamp ?? ''));
     if (price === null || Number.isNaN(time)) continue;
     rows.push({
-      ticker: r.symbol,
+      ticker: row.symbol,
       price,
-      change: num(r.netChange) ?? 0,
-      changePct: num(r.percentageChange) ?? 0,
-      volume: num(r.volume),
+      change: num(row.netChange) ?? 0,
+      changePct: num(row.percentageChange) ?? 0,
+      volume: num(row.volume),
       time: new Date(time).toISOString(),
     });
   }
@@ -367,20 +375,19 @@ export async function usWatchlist(tickers: string[]): Promise<WatchlistRow[]> {
 
 const roundOrNull = (value: number | null) => (value === null ? null : Math.round(value));
 
-// Groups price ticks into fixed-minute OHLC bars. Sources with one point a minute give o = h = l = c.
 export function bucket(points: { t: number; price: number; volume?: number }[], minutes: number): Candle[] {
   const size = minutes * 60000;
   const bars = new Map<number, Candle>();
-  for (const p of points) {
-    const t = Math.floor(p.t / size) * size;
+  for (const point of points) {
+    const t = Math.floor(point.t / size) * size;
     const bar = bars.get(t);
     if (!bar) {
-      bars.set(t, { t, o: p.price, h: p.price, l: p.price, c: p.price, v: p.volume ?? null });
+      bars.set(t, { t, o: point.price, h: point.price, l: point.price, c: point.price, v: point.volume ?? null });
     } else {
-      bar.h = Math.max(bar.h, p.price);
-      bar.l = Math.min(bar.l, p.price);
-      bar.c = p.price;
-      if (p.volume != null) bar.v = (bar.v ?? 0) + p.volume;
+      bar.h = Math.max(bar.h, point.price);
+      bar.l = Math.min(bar.l, point.price);
+      bar.c = point.price;
+      if (point.volume != null) bar.v = (bar.v ?? 0) + point.volume;
     }
   }
   return [...bars.values()].sort((a, b) => a.t - b.t);
