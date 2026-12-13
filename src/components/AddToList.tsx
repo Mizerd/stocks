@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { shortSymbol } from '../../shared/catalog';
+import { isFundSymbol, shortSymbol } from '../../shared/catalog';
 import { useT } from '../i18n';
 import { useMyList } from '../lib/myList';
 import type { ListEntry } from '../lib/myList';
@@ -14,8 +14,13 @@ export function useListWithUndo() {
   return {
     entries,
     add(entry: ListEntry) {
+      const previous = entries.find((item) => item.symbol === entry.symbol);
       add(entry);
-      showToast(t('portfolio.added', { symbol: shortSymbol(entry.symbol) }), () => remove(entry.symbol));
+      const message = hasPosition(entry) ? 'portfolio.positionSaved' : 'portfolio.added';
+      showToast(t(message, { symbol: shortSymbol(entry.symbol) }), () => {
+        if (previous) add(previous);
+        else remove(entry.symbol);
+      });
     },
     remove(symbol: string) {
       const index = entries.findIndex((e) => e.symbol === symbol);
@@ -33,6 +38,8 @@ export function AddToList({ symbol }: { symbol: string }) {
   const { entries, add, remove } = useListWithUndo();
   const [asking, setAsking] = useState(false);
   const entry = entries.find((e) => e.symbol === symbol);
+
+  const addLabel = isFundSymbol(symbol) ? 'portfolio.addToList' : 'portfolio.watch';
 
   function toggle() {
     if (!entry) add({ symbol });
@@ -57,7 +64,7 @@ export function AddToList({ symbol }: { symbol: string }) {
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d={entry ? 'M2 7.5l3.2 3.2L12 3.8' : 'M7 2v10M2 7h10'} style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
           </svg>
-          {t(entry ? 'portfolio.inList' : 'portfolio.addToList')}
+          {t(entry ? 'portfolio.inList' : addLabel)}
         </button>
       )}
       <Toast />

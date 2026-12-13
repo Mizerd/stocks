@@ -37,8 +37,8 @@ export function parseDecimal(text: string): number | null {
   return /^\d+(\.\d+)?$|^\.\d+$/.test(s) && Number.isFinite(value) ? value : null;
 }
 
-export function validatePosition(quantityText: string, priceText: string) {
-  const required = Boolean(quantityText.trim() || priceText.trim());
+export function validatePosition(quantityText: string, priceText: string, requirePosition = false) {
+  const required = requirePosition || Boolean(quantityText.trim() || priceText.trim());
   const quantity = parseDecimal(quantityText);
   const buyPrice = parseDecimal(priceText);
   const errors: { quantity?: string; buyPrice?: string } = {};

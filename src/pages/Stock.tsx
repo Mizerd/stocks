@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { shortSymbol } from '../../shared/catalog';
 import { EXCHANGES } from '../../shared/exchanges';
 import type { Listing, StockSummary } from '../../shared/types';
-import { AddToList } from '../components/AddToList';
+import { AddToList, useListWithUndo } from '../components/AddToList';
+import { EntryForm } from '../components/portfolio/EntryForm';
 import { FundPage } from '../components/fund/FundPage';
 import { AboutCompany } from '../components/stock/AboutCompany';
 import { AnalystView } from '../components/stock/AnalystView';
@@ -19,6 +20,7 @@ import { useT } from '../i18n';
 import { aboutPath, chartRange, fetchJson, historyPath, prefetchStock, upcomingPath, useDetail, useFx, useUpcoming } from '../lib/api';
 import { direction, useFormat } from '../lib/format';
 import { similarStocks } from '../lib/market';
+import { hasPosition } from '../lib/portfolio';
 import { BENCHMARK } from '../lib/returns';
 import { useInstrument, useMarket } from '../lib/universe';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -56,6 +58,9 @@ function StockPage({ inst }: { inst: Listing }) {
   const { data: detail, error, loading } = useDetail(inst.symbol);
   const { data: upcoming } = useUpcoming(inst.symbol);
   const isStock = inst.kind === 'stock';
+  const [editingPosition, setEditingPosition] = useState(false);
+  const myList = useListWithUndo();
+  const entry = myList.entries.find((item) => item.symbol === inst.symbol);
   const market = useMarket();
   const fx = useFx().data;
   const peers = isStock ? similarStocks(inst, market.stocks, fx) : [];
@@ -92,11 +97,29 @@ function StockPage({ inst }: { inst: Listing }) {
         </div>
         {isStock && (
           <div className="st-acts">
+            <button type="button" className="btn pri" aria-expanded={editingPosition} onClick={() => setEditingPosition(!editingPosition)}>
+              {t(entry && hasPosition(entry) ? 'portfolio.editPosition' : 'portfolio.addPosition')}
+            </button>
             <AddToList symbol={inst.symbol} />
             <Link className="btn" to={compareTo}>{t('stock.cmp')}</Link>
           </div>
         )}
       </section>
+
+      {editingPosition && (
+        <section className="pnl">
+          <EntryForm
+            positionStock={inst}
+            entry={entry}
+            taken={[]}
+            onSave={(position) => {
+              myList.add(position);
+              setEditingPosition(false);
+            }}
+            onCancel={() => setEditingPosition(false)}
+          />
+        </section>
+      )}
 
       <section className="st-top">
         <PriceChart inst={inst} quote={detail?.summary} />

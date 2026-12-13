@@ -8,9 +8,8 @@ import { symbolLabel } from '../Search';
 import { StockPicker } from './StockPicker';
 
 interface Props {
-  // The entry being edited; leave out to add a new stock.
+  positionStock?: Listing;
   entry?: ListEntry;
-  // Symbols already in the list.
   taken: string[];
   onSave(entry: ListEntry): void;
   onCancel(): void;
@@ -20,20 +19,20 @@ type Errors = Partial<Record<'stock' | 'quantity' | 'buyPrice' | 'buyDate', stri
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
-export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
+export function EntryForm({ positionStock, entry, taken, onSave, onCancel }: Props) {
   const { t } = useT();
   const id = useId();
   const listings = useListings();
   const [picked, setPicked] = useState<Listing | undefined>();
   // An edited entry's stock may only be known once the universe has loaded.
-  const inst = picked ?? (entry && findInstrument(entry.symbol, listings ?? []));
+  const inst = positionStock ?? picked ?? (entry && findInstrument(entry.symbol, listings ?? []));
   const [quantity, setQuantity] = useState(entry?.quantity?.toString() ?? '');
   const [buyPrice, setBuyPrice] = useState(entry?.buyPrice?.toString() ?? '');
   const [buyDate, setBuyDate] = useState(entry?.buyDate ?? '');
   const [note, setNote] = useState(entry?.note ?? '');
   const [submitted, setSubmitted] = useState(false);
-  const position = validatePosition(quantity, buyPrice);
-  const errors: Errors = position.errors;
+  const position = validatePosition(quantity, buyPrice, !!positionStock);
+  const errors: Errors = submitted || quantity.trim() || buyPrice.trim() ? position.errors : {};
   if (submitted && !inst) errors.stock = 'portfolio.eStock';
   if (buyDate && (!isDate(buyDate) || buyDate > today())) errors.buyDate = 'portfolio.eDate';
 
@@ -68,7 +67,7 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
 
   return (
     <form className="ef" noValidate onSubmit={saveEntry}>
-      <p className="ef-hint" id={`${id}-hint`}>{t('portfolio.positionHint')}</p>
+      <p className="ef-hint" id={`${id}-hint`}>{t(positionStock ? 'portfolio.positionRequired' : 'portfolio.positionHint')}</p>
       <div className="ef-f ef-stock">
         {inst ? (
           <>
@@ -76,7 +75,7 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
             <p className="ef-picked">
               <span className="num" style={{ fontWeight: 600 }}>{symbolLabel(inst, t)}</span>
               <span className="clip">{inst.name}</span>
-              {!entry && <button type="button" className="link ef-change" onClick={() => setPicked(undefined)}>{t('portfolio.change')}</button>}
+              {!positionStock && !entry && <button type="button" className="link ef-change" onClick={() => setPicked(undefined)}>{t('portfolio.change')}</button>}
             </p>
           </>
         ) : (
@@ -90,7 +89,7 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
       <div className="ef-f">
         <label className="lbl" htmlFor={`${id}-qty`}>{t('portfolio.fQty')} {positionLabel}</label>
         <input
-          id={`${id}-qty`} className="fld num" type="text" inputMode="decimal" required={position.required} autoComplete="off"
+          id={`${id}-qty`} autoFocus={!!positionStock} className="fld num" type="text" inputMode="decimal" required={position.required} autoComplete="off"
           value={quantity} aria-invalid={!!errors.quantity} aria-describedby={describedBy('quantity')}
           onChange={(e) => setQuantity(e.target.value)}
         />
@@ -119,7 +118,7 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
         <input id={`${id}-note`} className="fld" type="text" maxLength={NOTE_MAX} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="ef-btns">
-        <button type="submit" className="btn pri">{t(entry ? 'portfolio.save' : 'portfolio.addBtn')}</button>
+        <button type="submit" className="btn pri">{t(entry || positionStock ? 'portfolio.save' : 'portfolio.addBtn')}</button>
         <button type="button" className="btn" onClick={onCancel}>{t('common.cancel')}</button>
       </div>
     </form>

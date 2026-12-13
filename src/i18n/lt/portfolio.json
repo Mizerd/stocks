@@ -106,6 +106,11 @@
   "deleted": "Jūsų sąrašas ištrintas iš šios naršyklės.",
   "imported": "Importuota: {n}. Praleista: {m}.",
   "importBad": "Ši rinkmena nėra iš „{brand}“ eksportuotas sąrašas.",
+  "addPosition": "Pridėti poziciją",
+  "editPosition": "Redaguoti poziciją",
+  "watch": "Stebėti akciją",
+  "positionRequired": "Įveskite ir akcijų kiekį, ir vienos akcijos pirkimo kainą.",
+  "positionSaved": "Pozicija „{symbol}“ išsaugota",
   "addToList": "Pridėti į mano sąrašą",
   "inList": "Mano sąraše",
   "empty": "Jūsų sąrašas tuščias. Pridėkite akcijas, kurias norite stebėti; įrašykite turimą kiekį ir pirkimo kainą, kad matytumėte pelną ar nuostolį."

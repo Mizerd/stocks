@@ -1,3 +1,4 @@
+import { stock } from './stock';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { EntryForm } from '../src/components/portfolio/EntryForm';
@@ -11,6 +12,20 @@ describe('position entry', () => {
     const markup = renderToStaticMarkup(<EntryForm taken={[]} onCancel={vi.fn()} onSave={vi.fn()} />);
     expect(markup).toContain('Enter both quantity and buy price');
     expect(markup).not.toContain('role="alert"');
+  });
+
+  it('locks the selected stock and currency and cannot save an empty position as a watch', () => {
+    const apple = stock({ symbol: 'AAPL', name: 'Apple' });
+    const markup = renderToStaticMarkup(
+      <EntryForm positionStock={apple} taken={[]} onCancel={vi.fn()} onSave={vi.fn()} />,
+    );
+    expect(markup).toContain('AAPL');
+    expect(markup).toContain('Buy price per share, USD');
+    expect(markup).not.toContain('combobox');
+    expect(markup.match(/required=""/g)).toHaveLength(2);
+    expect(validatePosition('', '', true).errors).toEqual({
+      quantity: 'portfolio.missingQuantity', buyPrice: 'portfolio.missingPrice',
+    });
   });
 
   it('immediately requires the other field in either order', () => {
