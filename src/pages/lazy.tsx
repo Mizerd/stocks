@@ -1,7 +1,5 @@
 import { lazy, useState, type ComponentType } from 'react';
 
-// A page whose code loads when it is first opened, or a little earlier when a link to it is pointed at.
-// Once loaded it renders at once, without the short delay React adds before revealing suspended content.
 function lazyPage(load: () => Promise<ComponentType>) {
   let Loaded: ComponentType | undefined;
   const preload = () => load().then((page) => (Loaded = page));
@@ -18,17 +16,16 @@ function lazyPage(load: () => Promise<ComponentType>) {
   return { Page, preload };
 }
 
-const stock = lazyPage(() => import('./Stock').then((m) => m.Stock));
-const portfolio = lazyPage(() => import('./Portfolio').then((m) => m.Portfolio));
-const screener = lazyPage(() => import('./Screener').then((m) => m.Screener));
-const about = lazyPage(() => import('./About').then((m) => m.About));
+const stock = lazyPage(() => import('./Stock').then((module) => module.Stock));
+const portfolio = lazyPage(() => import('./Portfolio').then((module) => module.Portfolio));
+const screener = lazyPage(() => import('./Screener').then((module) => module.Screener));
+const about = lazyPage(() => import('./About').then((module) => module.About));
 
 export const { Page: Stock, preload: loadStock } = stock;
 export const { Page: Portfolio, preload: loadPortfolio } = portfolio;
 export const { Page: Screener, preload: loadScreener } = screener;
 export const { Page: About } = about;
 
-// The code of the page at `pathname`, so the first screen shows without a loading flash.
 export function loadPage(pathname: string): Promise<unknown> {
   if (pathname.startsWith('/stock/')) return loadStock();
   const page = { '/portfolio': portfolio, '/screener': screener, '/about': about }[pathname];

@@ -26,7 +26,6 @@ function ScrollToTop() {
   return null;
 }
 
-// The browser bar on phones takes the page colour of the current theme.
 function useThemeColor(root: React.RefObject<HTMLDivElement | null>, theme: string) {
   useEffect(() => {
     if (!root.current) return;

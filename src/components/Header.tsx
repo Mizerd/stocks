@@ -12,19 +12,19 @@ import { SessionWidget } from './SessionWidget';
 
 function UtilityBar() {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const now = useNow();
 
   return (
     <div className="wrap hdr-util">
       <div className="hdr-when">
-        <span>{f.longDate(now)}</span>
+        <span>{format.longDate(now)}</span>
         <span style={{ color: 'var(--ink3)' }}>{t('common.dayno', { n: tradingDayOfYear(EXCHANGES.XLIT, now) })}</span>
       </div>
       <div className="hdr-when num">
-        <span>Vilnius {f.time(now, 'Europe/Vilnius')}</span>
-        <span>{t('common.lon')} {f.time(now, 'Europe/London')}</span>
-        <span>{t('common.ny')} {f.time(now, 'America/New_York')}</span>
+        <span>Vilnius {format.time(now, 'Europe/Vilnius')}</span>
+        <span>{t('common.lon')} {format.time(now, 'Europe/London')}</span>
+        <span>{t('common.ny')} {format.time(now, 'America/New_York')}</span>
       </div>
     </div>
   );
@@ -55,7 +55,6 @@ function Tools() {
   );
 }
 
-// Phones: language, theme and palette behind a "⋯" button.
 function Menu() {
   const { t } = useT();
   const { lang, setLang, theme, colorBlind, toggleTheme, toggleColorBlind } = useSettings();
@@ -63,24 +62,23 @@ function Menu() {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  // Closes on Escape, or when a tap or the keyboard focus lands outside it.
   useEffect(() => {
     if (!open) return;
-    const outside = (e: Event) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    const closeOutsideMenu = (event: Event) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
       setOpen(false);
       button.current?.focus();
     };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', closeOutsideMenu);
+    document.addEventListener('focusin', closeOutsideMenu);
+    document.addEventListener('keydown', closeOnEscape);
     return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', closeOutsideMenu);
+      document.removeEventListener('focusin', closeOutsideMenu);
+      document.removeEventListener('keydown', closeOnEscape);
     };
   }, [open]);
 
@@ -109,7 +107,6 @@ function Menu() {
   );
 }
 
-// Tab icons, shown only in the phone tab bar.
 const ICONS: ReactNode[] = [
   <path key="o" d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" />,
   <path key="s" d="M3 17l5-6 4 3 6-8 3 3M3 21h18" />,

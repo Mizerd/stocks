@@ -25,7 +25,6 @@ function lookup(lang: Lang, key: string): unknown {
   return node;
 }
 
-// "{name}" placeholders; {brand} is always available.
 function fill(text: string, vars?: Vars): string {
   return text.replace(/\{(\w+)\}/g, (_, name) => String(name === 'brand' ? brand.name : (vars?.[name] ?? '')));
 }
@@ -35,7 +34,6 @@ export function translate(lang: Lang, key: string, vars?: Vars): string {
   return typeof value === 'string' ? fill(value, vars) : key;
 }
 
-// t('overview.baro') for one string, list('overview.ranges') for an array of strings.
 export function useT() {
   const { lang } = useSettings();
   return {

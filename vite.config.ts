@@ -6,7 +6,6 @@ import { brand } from './src/config/brand';
 import { CHART_RANGES, DEFAULT_RANGE, historyPath } from './src/lib/api';
 import { earlyModules, earlyPaths, startEarly, type EarlyConfig } from './src/lib/early';
 
-// Fills the %BRAND_*% placeholders in index.html from src/config/brand.ts.
 function brandHtml(): Plugin {
   const shareTags = [
     brand.siteUrl && `<meta property="og:url" content="${brand.siteUrl}">`,
@@ -22,7 +21,6 @@ function brandHtml(): Plugin {
   };
 }
 
-// The installable-app manifest, built from the brand and the light theme's page colour.
 function webManifest(): Plugin {
   let manifest = '';
   const build = (paper: string) => JSON.stringify({
@@ -47,9 +45,9 @@ function webManifest(): Plugin {
       manifest = build(/--paper:\s*(#[0-9a-f]{6})/i.exec(tokens)![1]);
     },
     configureServer(server) {
-      server.middlewares.use('/manifest.webmanifest', (_req, res) => {
-        res.setHeader('Content-Type', 'application/manifest+json');
-        res.end(manifest);
+      server.middlewares.use('/manifest.webmanifest', (_req, response) => {
+        response.setHeader('Content-Type', 'application/manifest+json');
+        response.end(manifest);
       });
     },
     generateBundle() {
@@ -58,7 +56,6 @@ function webManifest(): Plugin {
   };
 }
 
-// Starts the opened page's data requests and code downloads while the main bundle loads.
 function earlyLoads(): Plugin {
   return {
     name: 'early-loads',

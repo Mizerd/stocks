@@ -11,43 +11,37 @@ import { prefetchProps } from '../lib/prefetch';
 import { searchInstruments } from '../lib/search';
 import { loadedStocks, useListings } from '../lib/universe';
 
-// What a search result is: an index, a fund's company and ISIN, or a stock's exchange.
-export function placeOf(inst: Listing, t: (key: string) => string): string {
-  if (inst.kind === 'index') return t('common.index');
-  if (inst.kind === 'fund') return [inst.company, shortSymbol(inst.symbol)].filter(Boolean).join(' · ');
-  return EXCHANGES[inst.exchange].short;
+export function placeOf(instrument: Listing, t: (key: string) => string): string {
+  if (instrument.kind === 'index') return t('common.index');
+  if (instrument.kind === 'fund') return [instrument.company, shortSymbol(instrument.symbol)].filter(Boolean).join(' · ');
+  return EXCHANGES[instrument.exchange].short;
 }
 
-// The first column of a result: the ticker, or "Fund" for a fund, whose ISIN is too long for it.
-export function symbolLabel(inst: Listing, t: (key: string) => string): string {
-  return inst.kind === 'fund' ? t('common.fund') : shortSymbol(inst.symbol);
+export function symbolLabel(instrument: Listing, t: (key: string) => string): string {
+  return instrument.kind === 'fund' ? t('common.fund') : shortSymbol(instrument.symbol);
 }
 
-// Until the universe has loaded, the catalogue is searched.
 export function useSearchable(): Listing[] {
   const universe = useListings();
   return useMemo(() => (universe && universe.length > 0 ? [...INDICES, ...universe] : [...STOCKS, ...INDICES]), [universe]);
 }
 
-// On phones the field hides behind a button until `expanded`; Escape or leaving the field folds it again.
 export function Search({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange(expanded: boolean): void }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const results = searchInstruments(query, useSearchable());
-  // Prices only from the quote lists already loaded for the page: nothing is fetched while typing.
-  const quotes = new Map(results.length > 0 ? [...loadedStocks(), ...loadedFunds().map(fundSummary)].map((s) => [s.symbol, s]) : []);
+  const quotes = new Map(results.length > 0 ? [...loadedStocks(), ...loadedFunds().map(fundSummary)].map((stock) => [stock.symbol, stock]) : []);
 
-  // "/" jumps to the search field from anywhere on the page.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName);
-      if (e.key === '/' && !typing) {
-        e.preventDefault();
+    const onKey = (event: KeyboardEvent) => {
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement).tagName);
+      if (event.key === '/' && !typing) {
+        event.preventDefault();
         input.current?.focus();
       }
     };
@@ -55,41 +49,41 @@ export function Search({ expanded, onExpandedChange }: { expanded: boolean; onEx
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  function go(inst: Listing) {
+  function openResult(instrument: Listing) {
     setQuery('');
     setOpen(false);
     input.current?.blur();
-    navigate(`/stock/${inst.symbol}`);
+    navigate(`/stock/${instrument.symbol}`);
   }
 
   // Focused in the same tap that shows the field, or iOS does not raise the keyboard.
-  function expand() {
+  function expandSearch() {
     flushSync(() => onExpandedChange(true));
     input.current?.focus();
   }
 
-  function close() {
+  function closeSearch() {
     setOpen(false);
     onExpandedChange(false);
   }
 
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
       setActive((active + 1) % Math.max(results.length, 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
       setActive((active - 1 + results.length) % Math.max(results.length, 1));
-    } else if (e.key === 'Enter' && results[active]) {
-      go(results[active]);
-    } else if (e.key === 'Escape') {
+    } else if (event.key === 'Enter' && results[active]) {
+      openResult(results[active]);
+    } else if (event.key === 'Escape') {
       input.current?.blur();
     }
   }
 
   return (
     <>
-      <button className="icon-btn srch-btn" aria-label={t('common.searchOpen')} aria-expanded={expanded} onClick={expand}>
+      <button className="icon-btn srch-btn" aria-label={t('common.searchOpen')} aria-expanded={expanded} onClick={expandSearch}>
         <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="7" cy="7" r="4.75" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }} />
           <path d="M10.6 10.6L14 14" style={{ stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }} />
@@ -112,36 +106,36 @@ export function Search({ expanded, onExpandedChange }: { expanded: boolean; onEx
           value={query}
           placeholder={t('common.search')}
           aria-label={t('common.search')}
-          onChange={(e) => {
-            setQuery(e.target.value);
+          onChange={(event) => {
+            setQuery(event.target.value);
             setActive(0);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          onBlur={close}
+          onBlur={closeSearch}
           onKeyDown={onKeyDown}
         />
         <kbd className="srch-key" aria-hidden="true">/</kbd>
         {open && query.trim() !== '' && (
           // Keep focus in the input when a result is pressed, so the click still lands.
-          <ul id="search-results" className="srch-list" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+          <ul id="search-results" className="srch-list" role="listbox" onMouseDown={(event) => event.preventDefault()}>
             {results.length === 0 && <li><p style={{ display: 'block', color: 'var(--ink2)' }}>{t('common.noResults', { q: query.trim() })}</p></li>}
-            {results.map((inst, i) => {
-              const quote = quotes.get(inst.symbol);
+            {results.map((instrument, i) => {
+              const quote = quotes.get(instrument.symbol);
               return (
-                <li key={inst.symbol} role="option" aria-selected={i === active}>
-                  <Link to={`/stock/${inst.symbol}`} className={i === active ? 'on' : ''} tabIndex={-1} onClick={() => go(inst)} {...prefetchProps(inst.symbol)}>
-                    <span className="num" style={{ fontWeight: 600 }}>{symbolLabel(inst, t)}</span>
+                <li key={instrument.symbol} role="option" aria-selected={i === active}>
+                  <Link to={`/stock/${instrument.symbol}`} className={i === active ? 'on' : ''} tabIndex={-1} onClick={() => openResult(instrument)} {...prefetchProps(instrument.symbol)}>
+                    <span className="num" style={{ fontWeight: 600 }}>{symbolLabel(instrument, t)}</span>
                     <span style={{ minWidth: 0 }}>
-                      <span className="clip" style={{ display: 'block' }}>{inst.kind === 'fund' ? withoutCompany(inst.name, inst.company) : inst.name}</span>
+                      <span className="clip" style={{ display: 'block' }}>{instrument.kind === 'fund' ? withoutCompany(instrument.name, instrument.company) : instrument.name}</span>
                       <span className="clip" style={{ display: 'block', fontSize: 11.5, color: 'var(--ink3)' }}>
-                        {placeOf(inst, t)}
+                        {placeOf(instrument, t)}
                       </span>
                     </span>
                     {quote && (
                       <span className="num r" style={{ lineHeight: 1.35 }}>
-                        <span style={{ display: 'block', whiteSpace: 'nowrap' }}>{f.price(quote.price)} <span className="cur">{quote.currency}</span></span>
-                        <span className={direction(quote.changePct)} style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>{f.pct(quote.changePct)}</span>
+                        <span style={{ display: 'block', whiteSpace: 'nowrap' }}>{format.price(quote.price)} <span className="cur">{quote.currency}</span></span>
+                        <span className={direction(quote.changePct)} style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>{format.pct(quote.changePct)}</span>
                       </span>
                     )}
                   </Link>

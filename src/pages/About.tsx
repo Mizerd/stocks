@@ -57,14 +57,14 @@ function Privacy() {
 
 function HeatmapSources() {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const meta = useHeatmapMeta();
   const days = meta ? Object.values(meta.sharesAsOf).sort() : [];
   const text = { margin: '12px 0 0', maxWidth: '68ch', color: 'var(--ink2)', lineHeight: 1.6 };
   return (
     <section className="pnl" id="heatmap">
       <PanelTitle>{t('heatmap.aboutTitle')}</PanelTitle>
-      <p style={text}>{t('heatmap.aboutSizes', { d: days.length ? f.date(`${days[0]}T12:00:00Z`, 'UTC') : DASH })}</p>
+      <p style={text}>{t('heatmap.aboutSizes', { d: days.length ? format.date(`${days[0]}T12:00:00Z`, 'UTC') : DASH })}</p>
       <p style={text}>{t('heatmap.aboutLogos')}</p>
       <p style={text}><a className="link" href="/logos/credits.json">{t('heatmap.credits')}</a></p>
     </section>
@@ -73,7 +73,7 @@ function HeatmapSources() {
 
 export function About() {
   const { t, table } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const universe = useListings();
   usePageTitle(t('common.aboutTitle'));
   const status = useApi<{ providers: ProviderStatus[] }>('/api/status');
@@ -94,7 +94,7 @@ export function About() {
       <h1 className="ser h1" style={{ marginBottom: 8 }}>{t('common.aboutTitle')}</h1>
       <section className="pnl">
         <p style={{ margin: '0 0 14px', maxWidth: '68ch', color: 'var(--ink2)', lineHeight: 1.6 }}>
-          {t('common.srcNote', { n: f.num(universe?.filter((i) => i.kind === 'stock').length || STOCKS.length, 0), k: f.num(universe?.filter((i) => i.kind === 'fund').length ?? 0, 0), m: INDICES.length })}
+          {t('common.srcNote', { n: format.num(universe?.filter((i) => i.kind === 'stock').length || STOCKS.length, 0), k: format.num(universe?.filter((i) => i.kind === 'fund').length ?? 0, 0), m: INDICES.length })}
         </p>
         <div className="src">
           <div className="lbl tbl-head src-cols">
