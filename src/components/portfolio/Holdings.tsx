@@ -15,31 +15,29 @@ interface Props {
   stocks: StockSummary[];
   valuation: Valuation;
   fx: FxRates;
-  // Set for the visitor's own list: rows can then be sorted, edited and removed.
   edit?: { save(entry: ListEntry): void; remove(symbol: string): void };
 }
 
 export function Holdings({ entries, stocks, valuation, fx, edit }: Props) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const [sort, setSort] = useState<SortKey>(edit ? storedSort : 'value');
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
-  // Without a single position there is nothing to value: the table becomes a plain watchlist.
   const valued = valuation.positions.length > 0;
-  const sortKeys = valued ? SORT_KEYS : SORT_KEYS.filter((k) => k === 'day' || k === 'symbol');
+  const sortKeys = valued ? SORT_KEYS : SORT_KEYS.filter((key) => key === 'day' || key === 'symbol');
   const rows = sortRows(listRows(entries, stocks, valuation), sortKeys.includes(sort) ? sort : 'symbol');
-  const largest = Math.max(...valuation.positions.map((p) => p.weight));
-  const currencies = [...new Set(valuation.positions.map((p) => p.stock.currency))].filter((c) => c !== 'EUR');
-  const rates = currencies.map((c) => `1 EUR = ${f.num(fx.perEur[c], 4)} ${c}`).join(' · ');
+  const largest = Math.max(...valuation.positions.map((position) => position.weight));
+  const currencies = [...new Set(valuation.positions.map((position) => position.stock.currency))].filter((currency) => currency !== 'EUR');
+  const rates = currencies.map((currency) => `1 EUR = ${format.num(fx.perEur[currency], 4)} ${currency}`).join(' · ');
 
   function chooseSort(key: SortKey) {
     setSort(key);
     storeSort(key);
   }
 
-  function item(row: Row) {
+  function renderHolding(row: Row) {
     const { symbol } = row.entry;
     if (edit && editing === symbol) {
       return (
@@ -89,14 +87,14 @@ export function Holdings({ entries, stocks, valuation, fx, edit }: Props) {
         {edit && (
           <label className="hd-sort">
             <span>{t('portfolio.sort')}</span>
-            <select className="fld" value={sortKeys.includes(sort) ? sort : 'symbol'} onChange={(e) => chooseSort(e.target.value as SortKey)}>
+            <select className="fld" value={sortKeys.includes(sort) ? sort : 'symbol'} onChange={(event) => chooseSort(event.target.value as SortKey)}>
               {sortKeys.map((key) => <option key={key} value={key}>{t(`portfolio.sortBy.${key}`)}</option>)}
             </select>
           </label>
         )}
       </div>
       <p className="pnl-note">
-        {valued ? t('portfolio.fxNote', { date: f.date(fx.date, 'UTC'), rates }) : t('portfolio.watchHint')}
+        {valued ? t('portfolio.fxNote', { date: format.date(fx.date, 'UTC'), rates }) : t('portfolio.watchHint')}
       </p>
       <div className="scroll-x" style={{ marginTop: 10 }}>
         <div className={`hd${valued ? '' : ' wl'}${edit ? ' ed' : ''}`}>
@@ -120,7 +118,7 @@ export function Holdings({ entries, stocks, valuation, fx, edit }: Props) {
               </>
             )}
           </div>
-          {rows.map(item)}
+          {rows.map(renderHolding)}
           {valued && (
             <div className="tbl-row hd-cols tot" style={{ borderTop: '1px solid var(--ink3)', fontWeight: 600 }}>
               <span className="c-sym" />
@@ -129,10 +127,10 @@ export function Holdings({ entries, stocks, valuation, fx, edit }: Props) {
               <span className="c-qty" />
               <span className="c-avg" />
               <span className="c-price" />
-              <span className="num r c-val">{f.num(valuation.holdingsEur)} €</span>
-              <span className={`num r c-day ${direction(valuation.dayPct)}`} style={{ fontSize: 12.5, paddingRight: 8 }}>{f.pct(valuation.dayPct)}</span>
+              <span className="num r c-val">{format.num(valuation.holdingsEur)} €</span>
+              <span className={`num r c-day ${direction(valuation.dayPct)}`} style={{ fontSize: 12.5, paddingRight: 8 }}>{format.pct(valuation.dayPct)}</span>
               <span className={`num r c-pl ${direction(valuation.gainEur)}`} style={{ fontSize: 13 }}>
-                {f.signed(valuation.gainEur)} € · {f.pct(valuation.gainPct, 1)}
+                {format.signed(valuation.gainEur)} € · {format.pct(valuation.gainPct, 1)}
               </span>
               <span className="c-w" />
             </div>

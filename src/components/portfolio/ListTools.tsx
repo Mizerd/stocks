@@ -10,7 +10,7 @@ interface Props {
   onClear(): void;
 }
 
-function download(name: string, text: string) {
+function downloadList(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -19,16 +19,15 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-// Export the list to a file, import one back, or delete the list from this browser.
 export function ListTools({ entries, onImport, onClear }: Props) {
   const { t } = useT();
   const file = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
 
-  async function importFile(e: ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0];
-    e.target.value = '';
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
     if (!picked) return;
     const universe = await loadListings().catch(() => null);
     const parsed = parseList(await picked.text(), universe);
@@ -59,7 +58,7 @@ export function ListTools({ entries, onImport, onClear }: Props) {
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={importFile} />
           {entries.length > 0 && (
             <>
-              <button type="button" className="btn" onClick={() => download('my-list.json', serializeList(entries))}>{t('portfolio.export')}</button>
+              <button type="button" className="btn" onClick={() => downloadList('my-list.json', serializeList(entries))}>{t('portfolio.export')}</button>
               <button type="button" className="btn" onClick={() => setAsking(true)}>{t('portfolio.del')}</button>
             </>
           )}

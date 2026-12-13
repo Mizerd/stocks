@@ -12,12 +12,10 @@ const SHOWN_MS = 5000;
 let show: ((message: Message) => void) | null = null;
 let lastId = 0;
 
-// Shows a short message at the bottom of the screen, in place of any still showing.
 export function showToast(text: string, undo?: () => void) {
   show?.({ id: ++lastId, text, undo });
 }
 
-// Where showToast messages appear. Mounted once on each page that can send one.
 export function Toast() {
   const { t } = useT();
   const [message, setMessage] = useState<Message | null>(null);
@@ -31,7 +29,6 @@ export function Toast() {
     };
   }, []);
 
-  // Stays while the pointer or keyboard focus is on it.
   useEffect(() => {
     if (!message || paused) return;
     const timer = setTimeout(() => setMessage(null), SHOWN_MS);
@@ -58,7 +55,7 @@ export function Toast() {
           onMouseLeave={() => setPaused(false)}
           onFocus={() => setPaused(true)}
           onBlur={() => setPaused(false)}
-          onKeyDown={(e) => e.key === 'Escape' && dismiss()}
+          onKeyDown={(event) => event.key === 'Escape' && dismiss()}
         >
           <span>{message.text}</span>
           {message.undo && (

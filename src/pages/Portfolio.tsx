@@ -19,62 +19,59 @@ import { allocation, valuePortfolio } from '../lib/portfolio';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useMarket } from '../lib/universe';
 
-const BENCHMARK = INDICES.find((i) => i.symbol === 'NDX')!;
+const BENCHMARK = INDICES.find((instrument) => instrument.symbol === 'NDX')!;
 
 export function Portfolio() {
   const { t } = useT();
   usePageTitle(t('portfolio.title'));
   const myList = useMyList();
   const undoable = useListWithUndo();
-  const [adding, setAdding] = useState(false);
+  const [addingEntry, setAddingEntry] = useState(false);
   const market = useMarket();
   const fx = useFx();
 
   const entries = myList.entries;
-  // Dividends need each listed stock's own figures; prices come from the bulk quotes.
-  const histories = useSummaries(entries.map((e) => e.symbol));
-  // Funds are priced from the fund list rather than the market quotes.
+  const summaries = useSummaries(entries.map((item) => item.symbol));
   const funds = useFunds();
   const stocks = [...market.stocks, ...(funds.funds ?? []).map(fundSummary)]
-    .filter((s) => entries.some((e) => e.symbol === s.symbol))
-    .map((s) => withHistory(s, histories.get(s.symbol)));
-  const missing = entries.filter((e) => !stocks.some((s) => s.symbol === e.symbol)).map((e) => e.symbol);
-  // A listed stock missing so far may be in a market that is still loading.
-  const loading = (market.loading && missing.length > 0) || (funds.funds === null && entries.some((e) => isFundSymbol(e.symbol)));
+    .filter((stock) => entries.some((item) => item.symbol === stock.symbol))
+    .map((stock) => withHistory(stock, summaries.get(stock.symbol)));
+  const missing = entries.filter((item) => !stocks.some((stock) => stock.symbol === item.symbol)).map((item) => item.symbol);
+  const loading = (market.loading && missing.length > 0) || (funds.funds === null && entries.some((item) => isFundSymbol(item.symbol)));
   const error = market.error;
   const empty = entries.length === 0;
   const rates = fx.data;
   const valuation = rates && !loading && !error && !empty ? valuePortfolio(entries, stocks, rates, 0) : undefined;
-  const valued = valuation && valuation.positions.length > 0;
+  const hasPositions = valuation && valuation.positions.length > 0;
 
   return (
     <main className="wrap page">
       <section>
         <p className="lbl" style={{ margin: '0 0 10px' }}>{t('portfolio.acctOwn')}</p>
         <h1 className="ser h1">{t('portfolio.title')}</h1>
-        {empty && !adding && <p className="ser lead" style={{ maxWidth: '44em' }}>{t('portfolio.empty')}</p>}
+        {empty && !addingEntry && <p className="ser lead" style={{ maxWidth: '44em' }}>{t('portfolio.empty')}</p>}
         <div className="ml-bar">
-          {!adding && (
-            <button type="button" className="btn pri" onClick={() => setAdding(true)}>{t('portfolio.add')}</button>
+          {!addingEntry && (
+            <button type="button" className="btn pri" onClick={() => setAddingEntry(true)}>{t('portfolio.add')}</button>
           )}
           <ListTools entries={myList.entries} onImport={myList.importEntries} onClear={myList.clear} />
         </div>
         <p className="ml-saved">
           {t('portfolio.savedHere')} <Link to="/about#privacy" className="link">{t('portfolio.savedHow')}</Link>
         </p>
-        {adding && (
+        {addingEntry && (
           <div className="pnl" style={{ marginTop: 14 }}>
             <EntryForm
-              taken={myList.entries.map((e) => e.symbol)}
+              taken={myList.entries.map((item) => item.symbol)}
               onSave={(entry) => {
                 undoable.add(entry);
-                setAdding(false);
+                setAddingEntry(false);
               }}
-              onCancel={() => setAdding(false)}
+              onCancel={() => setAddingEntry(false)}
             />
           </div>
         )}
-        {valued && (
+        {hasPositions && (
           <Summary
             valuation={valuation}
             valueNote={t('portfolio.counts', { n: valuation.positions.length, m: entries.length - valuation.positions.length })}
@@ -88,7 +85,7 @@ export function Portfolio() {
       {!empty && !loading && !fx.loading && !valuation && <ErrorNotice height={420} />}
       {valuation && rates && (
         <>
-          {valued && (
+          {hasPositions && (
             <section className="cols">
               <Performance positions={valuation.positions} fx={rates} benchmark={BENCHMARK} />
               <Allocation slices={allocation(valuation, 0)} />
@@ -101,7 +98,7 @@ export function Portfolio() {
             fx={rates}
             edit={{ save: myList.add, remove: undoable.remove }}
           />
-          {valued && <Dividends valuation={valuation} />}
+          {hasPositions && <Dividends valuation={valuation} />}
         </>
       )}
       <Toast />

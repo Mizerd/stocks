@@ -7,7 +7,6 @@ interface Props {
   onCancel(): void;
 }
 
-// A question with its two answers, shown in place of the control that asked it.
 export function ConfirmBar({ question, confirmLabel, onConfirm, onCancel }: Props) {
   const { t } = useT();
   return (
