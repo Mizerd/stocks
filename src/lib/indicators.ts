@@ -1,15 +1,12 @@
-// All functions take closes oldest-first and return an array of the same length,
-// with null where there is not enough history yet.
-
 export function sma(values: number[], period: number): (number | null)[] {
-  const out: (number | null)[] = [];
+  const averages: (number | null)[] = [];
   let sum = 0;
   for (let i = 0; i < values.length; i++) {
     sum += values[i];
     if (i >= period) sum -= values[i - period];
-    out.push(i >= period - 1 ? sum / period : null);
+    averages.push(i >= period - 1 ? sum / period : null);
   }
-  return out;
+  return averages;
 }
 
 export interface Band {
@@ -17,20 +14,19 @@ export interface Band {
   lower: number;
 }
 
-// SMA plus and minus `width` standard deviations over the same window.
 export function bollinger(values: number[], period = 20, width = 2): (Band | null)[] {
   const mean = sma(values, period);
   return values.map((_, i) => {
-    const m = mean[i];
-    if (m === null) return null;
+    const average = mean[i];
+    if (average === null) return null;
     let variance = 0;
-    for (let j = i - period + 1; j <= i; j++) variance += (values[j] - m) ** 2;
-    const sd = Math.sqrt(variance / period);
-    return { upper: m + width * sd, lower: m - width * sd };
+    for (let j = i - period + 1; j <= i; j++) variance += (values[j] - average) ** 2;
+    const standardDeviation = Math.sqrt(variance / period);
+    return { upper: average + width * standardDeviation, lower: average - width * standardDeviation };
   });
 }
 
-// RSI over simple sums of gains and losses, as in the design spec.
+// RSI uses simple sums of gains and losses over the window.
 export function rsi(values: number[], period = 14): (number | null)[] {
   return values.map((_, i) => {
     if (i < period) return null;
@@ -46,10 +42,8 @@ export function rsi(values: number[], period = 14): (number | null)[] {
   });
 }
 
-// Whether an indicator has enough values in the visible window to be drawn as a line rather than
-// a stub: at least two, covering at least half of the window.
 export function drawable(values: unknown[], share = 0.5): boolean {
-  const count = values.filter((v) => v !== null).length;
+  const count = values.filter((value) => value !== null).length;
   return count >= 2 && count >= values.length * share;
 }
 
@@ -58,13 +52,12 @@ export function niceTicks(min: number, max: number, target = 6): number[] {
   if (!(max > min)) return [min];
   const rough = (max - min) / target;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough * (1 - 1e-9)) ?? 10 * power;
+  const step = [1, 2, 5, 10].map((multiplier) => multiplier * power).find((candidate) => candidate >= rough * (1 - 1e-9)) ?? 10 * power;
   const ticks: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) ticks.push(Number(v.toPrecision(12)));
+  for (let tick = Math.ceil(min / step) * step; tick <= max + step * 1e-9; tick += step) ticks.push(Number(tick.toPrecision(12)));
   return ticks;
 }
 
-// Percentage return of each value against the first one.
 export function returnsPct(values: number[]): number[] {
-  return values.map((v) => (v / values[0] - 1) * 100);
+  return values.map((value) => (value / values[0] - 1) * 100);
 }

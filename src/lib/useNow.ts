@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-// The current time, refreshed on an interval, for clocks and countdowns.
 export function useNow(intervalMs = 30_000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {

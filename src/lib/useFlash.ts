@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Class name that tints a figure for a moment after it changes: "flash up" or "flash dn".
-// `tick` changes with every move; use it as the element's key so the CSS animation restarts.
 export function useFlash(value: number) {
   const previous = useRef(value);
   const [flash, setFlash] = useState({ className: '', tick: 0 });

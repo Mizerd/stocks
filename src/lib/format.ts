@@ -12,7 +12,6 @@ const BIG_UNITS: Record<Lang, [number, string][]> = {
   en: [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']],
 };
 
-// Building an Intl formatter is far slower than using one, so each is built once.
 const formatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
 
 function numberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -41,7 +40,6 @@ export function createFormat(lang: Lang) {
     return value < 0 && !isZero ? MINUS + text : text;
   }
 
-  // Always signed: +1.12 / −0.42 / 0.00.
   function signed(value: number | null | undefined, decimals = 2, maxDecimals = decimals): string {
     const text = num(value, decimals, maxDecimals);
     return value != null && value > 0 && Number(value.toFixed(maxDecimals)) !== 0 ? `+${text}` : text;
@@ -62,7 +60,6 @@ export function createFormat(lang: Lang) {
     return num(value, decimals) + (lang === 'lt' ? `${NBSP}%` : '%');
   }
 
-  // 3.61T / 752B / 48.2M, or 3,61 trln. / 752 mlrd. / 48,2 mln.
   function big(value: number | null | undefined): string {
     if (value == null || !Number.isFinite(value)) return DASH;
     for (const [size, unit] of BIG_UNITS[lang]) {
@@ -74,29 +71,29 @@ export function createFormat(lang: Lang) {
     return num(value, 0);
   }
 
-  const isoDate = (d: Date, timeZone?: string) =>
-    dateFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d);
+  const isoDate = (dateValue: Date, timeZone?: string) =>
+    dateFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(dateValue);
 
   function date(value: number | string | Date, timeZone?: string): string {
-    const d = new Date(value);
-    if (lang === 'lt') return isoDate(d, timeZone);
-    return dateFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).format(d);
+    const dateValue = new Date(value);
+    if (lang === 'lt') return isoDate(dateValue, timeZone);
+    return dateFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).format(dateValue);
   }
 
   function dateShort(value: number | string | Date, timeZone?: string): string {
-    const d = new Date(value);
-    if (lang === 'lt') return isoDate(d, timeZone).slice(5);
-    return dateFormat('en-US', { month: 'short', day: 'numeric', timeZone }).format(d);
+    const dateValue = new Date(value);
+    if (lang === 'lt') return isoDate(dateValue, timeZone).slice(5);
+    return dateFormat('en-US', { month: 'short', day: 'numeric', timeZone }).format(dateValue);
   }
 
   function month(value: number | string | Date, withYear = false): string {
-    const d = new Date(value);
+    const dateValue = new Date(value);
     // Intl prints Lithuanian short months as numbers in some browsers, so they are spelled out here.
     const name = lang === 'lt'
-      ? LT_MONTHS[d.getUTCMonth()]
-      : dateFormat(locale, { month: 'short', timeZone: 'UTC' }).format(d);
+      ? LT_MONTHS[dateValue.getUTCMonth()]
+      : dateFormat(locale, { month: 'short', timeZone: 'UTC' }).format(dateValue);
     if (!withYear) return name;
-    return lang === 'lt' ? `${d.getUTCFullYear()} ${name}` : `${name} ${d.getUTCFullYear()}`;
+    return lang === 'lt' ? `${dateValue.getUTCFullYear()} ${name}` : `${name} ${dateValue.getUTCFullYear()}`;
   }
 
   function time(value: number | string | Date, timeZone?: string): string {
@@ -104,7 +101,6 @@ export function createFormat(lang: Lang) {
       .format(new Date(value));
   }
 
-  // A calendar day such as "2026-11-12": "Thu, Nov 12" / "lapkričio 12 d., ketvirtadienis".
   function weekdayDate(day: string): string {
     const options = lang === 'lt' ? { weekday: 'long', month: 'long' } as const : { weekday: 'short', month: 'short' } as const;
     return dateFormat(locale, { ...options, day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
@@ -117,11 +113,10 @@ export function createFormat(lang: Lang) {
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  // "today, 18:46" style stamp: time alone if it is today, otherwise date and time.
   function stamp(value: string | number | Date): string {
-    const d = new Date(value);
-    const sameDay = isoDate(d) === isoDate(new Date());
-    return sameDay ? time(d) : `${dateShort(d)} ${time(d)}`;
+    const dateValue = new Date(value);
+    const sameDay = isoDate(dateValue) === isoDate(new Date());
+    return sameDay ? time(dateValue) : `${dateShort(dateValue)} ${time(dateValue)}`;
   }
 
   return { num, signed, price, pct, plainPct, big, date, dateShort, month, time, weekdayDate, longDate, stamp };

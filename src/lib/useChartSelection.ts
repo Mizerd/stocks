@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { nearestIndex } from './chart';
 
-// How far a pointer may drift between press and release and still count as a click or tap.
 const CLICK_SLOP = 6;
-// How close to the bubble a tap must land to pin or unpin it, in pixels.
 const BUBBLE_REACH = 22;
 
 type PlotPointer = PointerEvent<HTMLElement>;
@@ -12,23 +10,19 @@ type PlotPointer = PointerEvent<HTMLElement>;
 const noSelecting = (event: Event) => event.preventDefault();
 export type Axis = 'x' | 'y' | null;
 
-// Which way a finger is heading once it has left the slop: along the chart or scrolling the page.
 export function dragAxis(dx: number, dy: number, slop = CLICK_SLOP): Axis {
   if (Math.hypot(dx, dy) < slop) return null;
   return Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
 }
 
-// Whether a mouse that went down `dx` pixels away has dragged out a range rather than clicked.
 export function isDrag(dx: number, slop = CLICK_SLOP): boolean {
   return Math.abs(dx) >= slop;
 }
 
-// Whether a touch at `x` pixels lands on the bubble resting at `share` of a plot `width` pixels wide.
 export function onBubble(x: number, share: number | undefined, width: number, reach = BUBBLE_REACH): boolean {
   return share !== undefined && Math.abs(x - share * width) <= reach;
 }
 
-// Hover, click-to-anchor, drag-to-measure and touch selection over the points of a chart.
 // `shares` is where each point sits across the plot (0 at its left edge, 1 at its right);
 // a mouse further than `slack` past the first or last point selects nothing.
 export function useChartSelection(shares: number[], slack: number) {
@@ -36,7 +30,6 @@ export function useChartSelection(shares: number[], slack: number) {
   const [hover, setHover] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
   const layer = useRef<HTMLDivElement>(null);
-  // Where the mouse went down, and the point under it; null when the button is up.
   const press = useRef<{ x: number; index: number } | null>(null);
   const dragging = useRef(false);
   // A range dragged out with the mouse stays put until the next click or Escape.
@@ -64,8 +57,6 @@ export function useChartSelection(shares: number[], slack: number) {
     measured.current = false;
     setAnchor(anchor === null ? index : null);
   }
-
-  // ----- Mouse and pen -----
 
   function mouseDown(event: PlotPointer) {
     if (event.button !== 0) return;
@@ -103,8 +94,6 @@ export function useChartSelection(shares: number[], slack: number) {
     press.current = null;
     document.removeEventListener('selectstart', noSelecting);
   }
-
-  // ----- Touch -----
 
   function showRange() {
     const [first, second] = [...fingers.current.values()];
@@ -190,8 +179,6 @@ export function useChartSelection(shares: number[], slack: number) {
       document.removeEventListener('selectstart', noSelecting);
     };
   }, []);
-
-  // ----- Handlers -----
 
   const isTouch = (event: PlotPointer) => event.pointerType === 'touch';
 

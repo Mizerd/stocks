@@ -14,8 +14,8 @@ export type XY = [number, number];
 export function scaleOf(values: number[], padding = 0.06): Scale {
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const pad = (max - min || Math.abs(max) || 1) * padding;
-  return { min: min - pad, max: max + pad };
+  const margin = (max - min || Math.abs(max) || 1) * padding;
+  return { min: min - margin, max: max + margin };
 }
 
 export const yOf = (value: number, scale: Scale, height: number) =>
@@ -40,22 +40,20 @@ function tangents(points: XY[]): number[] {
   return [first, ...inner, end];
 }
 
-// A smooth curve through every point. `start` is 'L' to continue an open path instead of
-// starting a new one.
 // Below this many points a curve swings between them and invents shape, so the line stays straight.
 export const SMOOTH_MIN = 40;
 
 // Thinly traded stocks have long gaps between trades; there the price really stays flat,
 // and a curve would turn each step into a bump.
 export function evenlySpaced(points: XY[]): boolean {
-  const gaps = points.slice(1).map((p, i) => p[0] - points[i][0]);
+  const gaps = points.slice(1).map((point, i) => point[0] - points[i][0]);
   const smallest = Math.min(...gaps);
   return gaps.filter((gap) => gap <= smallest * 1.5).length >= gaps.length * 0.8;
 }
 
 export function smoothPath(points: XY[], start: 'M' | 'L' = 'M'): string {
   if (points.length === 0) return '';
-  if (points.length < SMOOTH_MIN || !evenlySpaced(points)) return points.map((p, i) => `${i ? 'L' : start}${xy(p)}`).join('');
+  if (points.length < SMOOTH_MIN || !evenlySpaced(points)) return points.map((point, i) => `${i ? 'L' : start}${xy(point)}`).join('');
   const slope = tangents(points);
   let path = `${start}${xy(points[0])}`;
   for (let i = 1; i < points.length; i++) {
@@ -67,12 +65,11 @@ export function smoothPath(points: XY[], start: 'M' | 'L' = 'M'): string {
   return path;
 }
 
-// Points of a series, split into runs wherever a value is missing.
-export function runs(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): XY[][] {
+export function runs(values: (number | null)[], x: (i: number) => number, y: (value: number) => number): XY[][] {
   const result: XY[][] = [];
   let run: XY[] = [];
-  values.forEach((v, i) => {
-    if (v !== null) run.push([x(i), y(v)]);
+  values.forEach((value, i) => {
+    if (value !== null) run.push([x(i), y(value)]);
     else if (run.length) {
       result.push(run);
       run = [];
@@ -82,14 +79,13 @@ export function runs(values: (number | null)[], x: (i: number) => number, y: (v:
   return result;
 }
 
-export function curvePath(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
+export function curvePath(values: (number | null)[], x: (i: number) => number, y: (value: number) => number): string {
   return runs(values, x, y).map((run) => smoothPath(run)).join('');
 }
 
-// Evenly spaced curve across the full width.
 export function seriesPath(values: (number | null)[], scale: Scale, width: number, height: number): string {
   const step = values.length > 1 ? width / (values.length - 1) : 0;
-  return curvePath(values, (i) => i * step, (v) => yOf(v, scale, height));
+  return curvePath(values, (i) => i * step, (value) => yOf(value, scale, height));
 }
 
 export function sparkPath(values: number[], width = 100, height = 28): string {
@@ -97,7 +93,6 @@ export function sparkPath(values: number[], width = 100, height = 28): string {
   return seriesPath(values, scaleOf(values, 0.08), width, height);
 }
 
-// Smallest gap between two bars, which is the bar length of an intraday history.
 export function barInterval(times: number[], fallback = 5 * 60_000): number {
   let gap = Infinity;
   for (let i = 1; i < times.length; i++) {
@@ -107,11 +102,10 @@ export function barInterval(times: number[], fallback = 5 * 60_000): number {
   return Number.isFinite(gap) ? gap : fallback;
 }
 
-// Merges bars into longer ones that start on whole multiples of `ms`.
-export function aggregateCandles(bars: Candle[], ms: number): Candle[] {
+export function aggregateCandles(bars: Candle[], intervalMs: number): Candle[] {
   const result: Candle[] = [];
   for (const bar of bars) {
-    const t = Math.floor(bar.t / ms) * ms;
+    const t = Math.floor(bar.t / intervalMs) * intervalMs;
     const open = result[result.length - 1];
     if (open?.t !== t) {
       result.push({ ...bar, t });
@@ -125,7 +119,6 @@ export function aggregateCandles(bars: Candle[], ms: number): Candle[] {
   return result;
 }
 
-// Round times (every 15 min up to every 2 h) between start and end, at most `count` of them.
 export function timeTicks(start: number, end: number, count: number): number[] {
   const steps = [15, 30, 60, 120, 240].map((minutes) => minutes * 60_000);
   const step = steps.find((s) => Math.floor(end / s) - Math.ceil(start / s) + 1 <= count) ?? steps[steps.length - 1];
@@ -134,7 +127,6 @@ export function timeTicks(start: number, end: number, count: number): number[] {
   return ticks;
 }
 
-// Picks about `count` evenly spread indices, for x-axis labels.
 export function spread(length: number, count: number): number[] {
   if (length <= count) return Array.from({ length }, (_, i) => i);
   return Array.from({ length: count }, (_, i) => Math.round((i * (length - 1)) / (count - 1)));
@@ -160,25 +152,23 @@ export interface Point {
   c: number;
 }
 
-// Change between two points, always measured from the earlier one to the later one.
 export function pointDiff<P extends Point>(a: P, b: P) {
   const [from, to] = a.t <= b.t ? [a, b] : [b, a];
   const change = to.c - from.c;
   return { from, to, change, pct: from.c ? (change / from.c) * 100 : null };
 }
 
-// The colour of a line that went up or down over its period.
 export function toneOf(change: number | null): string {
   const tone = direction(change);
   return tone === 'up' ? 'var(--up)' : tone === 'dn' ? 'var(--down)' : 'var(--ink)';
 }
 
 // Daily histories end at the last completed session; add the current session from the live quote.
-export function withLatestQuote(history: History, quote: StockSummary | undefined, ex: Exchange): History {
+export function withLatestQuote(history: History, quote: StockSummary | undefined, exchange: Exchange): History {
   const bars = history.candles;
   if (!quote || history.interval !== 'day' || bars.length === 0) return history;
   // Sources can stamp a quote after the bell or on a weekend; it belongs to the session it closed.
-  const day = zonedParts(lastSessionTime(ex, new Date(quote.time)), ex.timezone).day;
+  const day = zonedParts(lastSessionTime(exchange, new Date(quote.time)), exchange.timezone).day;
   const t = Date.parse(`${day}T00:00:00Z`);
   if (t <= bars[bars.length - 1].t) return history;
   const open = quote.open ?? quote.prevClose;
