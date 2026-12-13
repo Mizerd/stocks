@@ -292,6 +292,8 @@
 .sel-span{position:absolute;top:0;bottom:0;background:var(--mark);opacity:.12}
 .sel-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;min-height:20px;font-size:12.5px}
 .comparison-readout{gap:4px 16px;margin-bottom:8px}
+.comparison-tip{position:absolute;z-index:4;display:grid;gap:3px;padding:7px 10px;border:1px solid var(--hair);border-radius:8px;background:var(--card);box-shadow:0 6px 18px color-mix(in oklab,var(--ink) 14%,transparent);font-size:12px;white-space:nowrap;transform:translateY(-50%);pointer-events:none}
+@media (max-width:640px){.comparison-tip{top:4px!important;transform:none}.comparison-tip[data-corner=left]{left:4px!important;right:auto!important}.comparison-tip[data-corner=right]{right:4px!important;left:auto!important}}
 .comparison-full>.pnl{min-height:100%}
 .comparison-full .plot-rc{height:max(280px,calc(100dvh - 330px))}
 .sel-hint{font-size:11.5px;color:var(--ink3)}

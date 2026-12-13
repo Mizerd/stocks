@@ -47,6 +47,10 @@ export function ComparisonChart({ times, positions, lines, ariaLabel, xLabels, f
         </>
       );
     }
+    return <span className="sr">{renderValues(active)}</span>;
+  }
+
+  function renderValues(active: number) {
     return (
       <>
         <span style={{ fontWeight: 600 }}>
@@ -83,6 +87,16 @@ export function ComparisonChart({ times, positions, lines, ariaLabel, xLabels, f
     );
   }
 
+  function renderTooltip(scale: Scale) {
+    if (active === null) return null;
+    const x = positions[active] * 100;
+    const dots = lines.map((line) => line.values[active]).filter((value) => value !== null && value !== undefined);
+    const averageTop = dots.length ? dots.reduce((sum, value) => sum + yOf(value, scale, 100), 0) / dots.length : 50;
+    const top = Math.min(85, Math.max(15, averageTop));
+    const side = x > 55 ? { right: `calc(${100 - x}% + 14px)` } : { left: `calc(${x}% + 14px)` };
+    return <div className="num comparison-tip" data-corner={x > 50 ? 'left' : 'right'} style={{ ...side, top: `${top}%` }}>{renderValues(active)}</div>;
+  }
+
   function renderOverlay(scale: Scale) {
     return (
       <div
@@ -98,6 +112,7 @@ export function ComparisonChart({ times, positions, lines, ariaLabel, xLabels, f
           )}
           {anchor !== null && renderMarker(anchor, true, scale)}
           {hover !== null && hover !== anchor && renderMarker(hover, false, scale)}
+          {renderTooltip(scale)}
         </div>
       </div>
     );
