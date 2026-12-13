@@ -9,7 +9,7 @@ interface Props {
 
 export function AnalystView({ analysts, summary }: Props) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const { buy, hold, sell, target } = analysts;
   const total = buy + hold + sell;
   const share = (count: number) => `${(count / total) * 100}%`;
@@ -35,8 +35,8 @@ export function AnalystView({ analysts, summary }: Props) {
       {target !== null && (
         <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--ink2)' }}>
           {t('stock.target')}{' '}
-          <span className="num" style={{ color: 'var(--ink)', fontWeight: 500 }}>{f.price(target)} {summary.currency}</span>{' '}
-          <span className={`num ${direction(upside)}`}>{f.pct(upside, 1)}</span>
+          <span className="num" style={{ color: 'var(--ink)', fontWeight: 500 }}>{format.price(target)} {summary.currency}</span>{' '}
+          <span className={`num ${direction(upside)}`}>{format.pct(upside, 1)}</span>
         </p>
       )}
     </section>

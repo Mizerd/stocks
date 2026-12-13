@@ -5,24 +5,23 @@ import { useFormat } from '../../lib/format';
 import { LeaderRow } from './LeaderRow';
 
 function DateValue({ day, note }: { day: string; note?: ReactNode }) {
-  const f = useFormat();
+  const format = useFormat();
   return (
     <>
-      {f.date(`${day}T00:00:00Z`, 'UTC')}
+      {format.date(`${day}T00:00:00Z`, 'UTC')}
       {note && <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: 'var(--ink3)' }}>{note}</span>}
     </>
   );
 }
 
-// Next earnings report and dividend dates. Nothing is shown when the source announces none.
 export function Upcoming({ upcoming, summary }: { upcoming: UpcomingDates; summary: StockSummary }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const { earnings, dividend } = upcoming;
   if (!earnings && !dividend) return null;
   const timing = earnings?.timing && t(earnings.timing === 'pre' ? 'stock.upPre' : 'stock.upPost');
   const earningsNote = [timing, earnings?.estimated && t('stock.upEst')].filter(Boolean).join(' · ');
-  const amount = dividend?.amount != null && t('stock.upAmount', { amount: `${f.price(dividend.amount)} ${summary.currency}` });
+  const amount = dividend?.amount != null && t('stock.upAmount', { amount: `${format.price(dividend.amount)} ${summary.currency}` });
 
   return (
     <section className="pnl">

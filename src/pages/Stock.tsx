@@ -37,15 +37,15 @@ function UnknownStock({ symbol }: { symbol: string }) {
 }
 
 function HeroPrice({ summary }: { summary: StockSummary }) {
-  const f = useFormat();
+  const format = useFormat();
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px 12px', marginTop: 14 }}>
       <span style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-        <span className="num hero-price">{f.price(summary.price)}</span>
+        <span className="num hero-price">{format.price(summary.price)}</span>
         <span style={{ fontSize: 13, color: 'var(--ink3)' }}>{summary.currency}</span>
       </span>
       <span className={`num bdg ${direction(summary.changePct)}`} style={{ fontSize: 15, minWidth: 0 }}>
-        {f.signed(summary.change)} ({f.pct(summary.changePct)})
+        {format.signed(summary.change)} ({format.pct(summary.changePct)})
       </span>
       <QuoteLive summary={summary} />
       <ExtendedLine summary={summary} />
@@ -53,46 +53,44 @@ function HeroPrice({ summary }: { summary: StockSummary }) {
   );
 }
 
-function StockPage({ inst }: { inst: Listing }) {
+function StockPage({ instrument }: { instrument: Listing }) {
   const { t, lang } = useT();
-  const { data: detail, error, loading } = useDetail(inst.symbol);
-  const { data: upcoming } = useUpcoming(inst.symbol);
-  const isStock = inst.kind === 'stock';
+  const { data: detail, error, loading } = useDetail(instrument.symbol);
+  const { data: upcoming } = useUpcoming(instrument.symbol);
+  const isStock = instrument.kind === 'stock';
   const [editingPosition, setEditingPosition] = useState(false);
   const myList = useListWithUndo();
-  const entry = myList.entries.find((item) => item.symbol === inst.symbol);
+  const entry = myList.entries.find((item) => item.symbol === instrument.symbol);
   const market = useMarket();
   const fx = useFx().data;
-  const peers = isStock ? similarStocks(inst, market.stocks, fx) : [];
-  const compareTo = `/screener?pick=${encodeURIComponent(inst.symbol)}`;
-  usePageTitle(`${inst.name} (${shortSymbol(inst.symbol)})`);
+  const peers = isStock ? similarStocks(instrument, market.stocks, fx) : [];
+  const compareTo = `/screener?pick=${encodeURIComponent(instrument.symbol)}`;
+  usePageTitle(`${instrument.name} (${shortSymbol(instrument.symbol)})`);
 
-  // The company text and the return table wait for the quote before they show; their data need not.
   useEffect(() => {
     if (!isStock) return;
-    const benchmark = BENCHMARK[inst.region];
-    const histories = (['1Y', '5Y'] as const).flatMap((range) => [historyPath(inst.symbol, range), historyPath(benchmark, range)]);
-    for (const path of [aboutPath(inst.symbol, lang), upcomingPath(inst.symbol), ...histories]) fetchJson(path).catch(() => undefined);
-  }, [inst, isStock, lang]);
+    const benchmark = BENCHMARK[instrument.region];
+    const histories = (['1Y', '5Y'] as const).flatMap((range) => [historyPath(instrument.symbol, range), historyPath(benchmark, range)]);
+    for (const path of [aboutPath(instrument.symbol, lang), upcomingPath(instrument.symbol), ...histories]) fetchJson(path).catch(() => undefined);
+  }, [instrument, isStock, lang]);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem('lastStock', inst.symbol);
+      sessionStorage.setItem('lastStock', instrument.symbol);
     } catch {
       // Storage can be blocked; the page works without it.
     }
-  }, [inst.symbol]);
+  }, [instrument.symbol]);
 
   return (
     <main className="wrap page">
       <section className="st-head">
         <div style={{ minWidth: 0 }}>
           <p className="lbl" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '0 0 10px' }}>
-            <span className="num st-sym">{shortSymbol(inst.symbol)}</span>
-            <span>{EXCHANGES[inst.exchange].short} · {inst.sector ? t(`stock.sec.${inst.sector}`) : t('common.index')}</span>
+            <span className="num st-sym">{shortSymbol(instrument.symbol)}</span>
+            <span>{EXCHANGES[instrument.exchange].short} · {instrument.sector ? t(`stock.sec.${instrument.sector}`) : t('common.index')}</span>
           </p>
-          <h1 className="ser h1">{inst.name}</h1>
-          {/* Reserve the price line's height so the page does not jump when it arrives. */}
+          <h1 className="ser h1">{instrument.name}</h1>
           {detail ? <HeroPrice summary={detail.summary} /> : <div style={{ height: 62 }} />}
         </div>
         {isStock && (
@@ -100,7 +98,7 @@ function StockPage({ inst }: { inst: Listing }) {
             <button type="button" className="btn pri" aria-expanded={editingPosition} onClick={() => setEditingPosition(!editingPosition)}>
               {t(entry && hasPosition(entry) ? 'portfolio.editPosition' : 'portfolio.addPosition')}
             </button>
-            <AddToList symbol={inst.symbol} />
+            <AddToList symbol={instrument.symbol} />
             <Link className="btn" to={compareTo}>{t('stock.cmp')}</Link>
           </div>
         )}
@@ -109,7 +107,7 @@ function StockPage({ inst }: { inst: Listing }) {
       {editingPosition && (
         <section className="pnl">
           <EntryForm
-            positionStock={inst}
+            positionStock={instrument}
             entry={entry}
             taken={[]}
             onSave={(position) => {
@@ -122,7 +120,7 @@ function StockPage({ inst }: { inst: Listing }) {
       )}
 
       <section className="st-top">
-        <PriceChart inst={inst} quote={detail?.summary} />
+        <PriceChart instrument={instrument} quote={detail?.summary} />
         <aside className="side">
           <section className="pnl">
             {detail ? <KeyFigures summary={detail.summary} /> : loading ? <Loading height={300} /> : error && <ErrorNotice height={300} />}
@@ -135,7 +133,7 @@ function StockPage({ inst }: { inst: Listing }) {
       {isStock && detail && (
         <section className="cols">
           <section className="pnl st-perf" style={{ flex: '5 1 520px' }}>
-            <Returns inst={inst} price={detail.summary.price} />
+            <Returns instrument={instrument} price={detail.summary.price} />
             {detail.quarterlyRevenue.length + detail.quarterlyEps.length > 0 && <Quarters detail={detail} />}
           </section>
           <section className="pnl" style={{ flex: '2 1 340px' }}>
@@ -144,7 +142,7 @@ function StockPage({ inst }: { inst: Listing }) {
         </section>
       )}
 
-      {peers.length > 0 && <Peers inst={inst} peers={peers} compareTo={compareTo} />}
+      {peers.length > 0 && <Peers instrument={instrument} peers={peers} compareTo={compareTo} />}
     </main>
   );
 }
@@ -153,17 +151,16 @@ export function Stock() {
   const { symbol = '' } = useParams();
   const { search } = useLocation();
   const [params] = useSearchParams();
-  const { listing: inst, loading } = useInstrument(symbol);
+  const { listing: instrument, loading } = useInstrument(symbol);
 
-  // A stock outside the catalogue waits for the universe list; its data loads meanwhile.
   useEffect(() => {
     prefetchStock(symbol, chartRange(params));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol]);
 
   if (loading) return <main className="wrap page"><Loading height={420} /></main>;
-  if (!inst) return <UnknownStock symbol={symbol} />;
-  if (inst.symbol !== symbol) return <Navigate replace to={`/stock/${inst.symbol}${search}`} />;
-  if (inst.kind === 'fund') return <FundPage key={inst.symbol} inst={inst} />;
-  return <StockPage key={inst.symbol} inst={inst} />;
+  if (!instrument) return <UnknownStock symbol={symbol} />;
+  if (instrument.symbol !== symbol) return <Navigate replace to={`/stock/${instrument.symbol}${search}`} />;
+  if (instrument.kind === 'fund') return <FundPage key={instrument.symbol} instrument={instrument} />;
+  return <StockPage key={instrument.symbol} instrument={instrument} />;
 }

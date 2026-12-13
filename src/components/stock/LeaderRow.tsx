@@ -7,7 +7,6 @@ interface Props {
   padding?: number;
 }
 
-// Label, dotted leader, value.
 export function LeaderRow({ label, children, numeric = false, padding = 6 }: Props) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: `${padding}px 0` }}>

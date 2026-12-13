@@ -8,7 +8,6 @@ const AXIS_WIDTH = 56;
 const AXIS_GAP = 10;
 const DENSE_POINTS = 300;
 
-// The four lines differ by pattern as well as colour, so they can be told apart without colour.
 const LINE_STYLES = [
   { stroke: 'var(--ink)' },
   { stroke: 'var(--brass)' },
@@ -16,7 +15,6 @@ const LINE_STYLES = [
   { stroke: 'var(--brass)', strokeDasharray: '2 4' },
 ];
 
-// CSS borders that draw the matching legend swatch for line 0 to 3.
 export const LINE_SWATCHES = [
   '2px solid var(--ink)',
   '2px solid var(--brass)',
@@ -25,7 +23,6 @@ export const LINE_SWATCHES = [
 ];
 
 interface ReturnChartProps {
-  // Shared time axis; every series has one value per time, null where it has none.
   times: number[];
   series: { label: string; values: (number | null)[] }[];
   ariaLabel: string;
@@ -34,20 +31,20 @@ interface ReturnChartProps {
 }
 
 export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: ReturnChartProps) {
-  const f = useFormat();
+  const format = useFormat();
 
-  const values = series.flatMap((s) => s.values).filter((v) => v !== null);
+  const values = series.flatMap((line) => line.values).filter((value) => value !== null);
   let min = Math.min(0, ...values);
   let max = Math.max(0, ...values);
   if (max - min < 1) {
     min = -5;
     max = 5;
   }
-  const pad = (max - min) * 0.1;
-  const scale = { min: min - pad, max: max + pad };
+  const padding = (max - min) * 0.1;
+  const scale = { min: min - padding, max: max + padding };
   const ticks = niceTicks(scale.min, scale.max, 5);
   const decimals = ticks.length > 1 && ticks[1] - ticks[0] < 1 ? 1 : 0;
-  const gridPath = ticks.filter((v) => v !== 0).map((v) => `M0 ${yOf(v, scale, HEIGHT).toFixed(1)}H${WIDTH}`).join('');
+  const gridPath = ticks.filter((value) => value !== 0).map((value) => `M0 ${yOf(value, scale, HEIGHT).toFixed(1)}H${WIDTH}`).join('');
 
   const last = times.length - 1;
   const labelCount = Math.min(xLabels, times.length);
@@ -75,23 +72,23 @@ export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: 
               d={`M0 ${yOf(0, scale, HEIGHT).toFixed(1)}H${WIDTH}`}
               style={{ fill: 'none', stroke: 'var(--ink3)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }}
             />
-            {series.map((s, i) => (
+            {series.map((line, i) => (
               <path
-                key={s.label}
+                key={line.label}
                 className="sl"
-                d={seriesPath(s.values, scale, WIDTH, HEIGHT)}
+                d={seriesPath(line.values, scale, WIDTH, HEIGHT)}
                 style={{ strokeWidth: times.length > DENSE_POINTS ? 1.5 : 2, ...LINE_STYLES[i % LINE_STYLES.length] }}
               />
             ))}
           </svg>
         </div>
         <div className="num plot-rc" style={{ position: 'relative', flex: 'none', width: AXIS_WIDTH, fontSize: 11, color: 'var(--ink3)' }}>
-          {ticks.map((v) => (
+          {ticks.map((value) => (
             <span
-              key={v}
-              style={{ position: 'absolute', left: 4, top: `${yOf(v, scale, 100)}%`, transform: 'translateY(-50%)', whiteSpace: 'nowrap' }}
+              key={value}
+              style={{ position: 'absolute', left: 4, top: `${yOf(value, scale, 100)}%`, transform: 'translateY(-50%)', whiteSpace: 'nowrap' }}
             >
-              {f.pct(v, decimals)}
+              {format.pct(value, decimals)}
             </span>
           ))}
         </div>

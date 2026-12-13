@@ -12,18 +12,18 @@ import { Badge, PanelTitle, Sparkline } from '../ui';
 const REASON_KEY: Record<PeerReason, string> = { sectorExchange: 'stock.whySecEx', sectorRegion: 'stock.whySecReg', exchange: 'stock.whyEx' };
 
 interface Props {
-  inst: Listing;
+  instrument: Listing;
   peers: Peer[];
   compareTo: string;
 }
 
-export function Peers({ inst, peers, compareTo }: Props) {
+export function Peers({ instrument, peers, compareTo }: Props) {
   const { t } = useT();
-  const f = useFormat();
-  const histories = useSummaries(peers.map((p) => p.stock.symbol));
-  const stocks = peers.map((p) => withHistory(p.stock, histories.get(p.stock.symbol)));
-  const why = (reason: PeerReason) => t(REASON_KEY[reason], {
-    place: reason === 'sectorRegion' ? t(`common.bloc.${inst.region.toLowerCase()}`) : EXCHANGES[inst.exchange].short,
+  const format = useFormat();
+  const histories = useSummaries(peers.map((peer) => peer.stock.symbol));
+  const stocks = peers.map((peer) => withHistory(peer.stock, histories.get(peer.stock.symbol)));
+  const describeMatch = (reason: PeerReason) => t(REASON_KEY[reason], {
+    place: reason === 'sectorRegion' ? t(`common.bloc.${instrument.region.toLowerCase()}`) : EXCHANGES[instrument.exchange].short,
   });
 
   return (
@@ -44,20 +44,20 @@ export function Peers({ inst, peers, compareTo }: Props) {
               <span className="r">{t('stock.cPe')}</span>
               <span className="r">{t('stock.cCap')}</span>
             </div>
-            {stocks.map((s, i) => (
-              <Link key={s.symbol} to={`/stock/${s.symbol}`} className="row tbl-row qt-peers" {...prefetchProps(s.symbol)}>
-                <span className="num c-sym" style={{ fontWeight: 600 }}>{shortSymbol(s.symbol)}</span>
+            {stocks.map((stock, i) => (
+              <Link key={stock.symbol} to={`/stock/${stock.symbol}`} className="row tbl-row qt-peers" {...prefetchProps(stock.symbol)}>
+                <span className="num c-sym" style={{ fontWeight: 600 }}>{shortSymbol(stock.symbol)}</span>
                 <span className="c-name" style={{ minWidth: 0 }}>
-                  <span className="clip" style={{ display: 'block' }}>{s.name}</span>
-                  <span style={{ display: 'block', fontSize: 11.5, lineHeight: 1.3, color: 'var(--ink3)' }}>{why(peers[i].reason)}</span>
+                  <span className="clip" style={{ display: 'block' }}>{stock.name}</span>
+                  <span style={{ display: 'block', fontSize: 11.5, lineHeight: 1.3, color: 'var(--ink3)' }}>{describeMatch(peers[i].reason)}</span>
                 </span>
-                <span className="c-spark"><Sparkline values={s.spark} change={s.changePct} /></span>
+                <span className="c-spark"><Sparkline values={stock.spark} change={stock.changePct} /></span>
                 <span className="num r c-price">
-                  {f.price(s.price)} <span className="cur">{s.currency}</span>
+                  {format.price(stock.price)} <span className="cur">{stock.currency}</span>
                 </span>
-                <span className="r c-chg"><Badge value={s.changePct} /></span>
-                <span className="num r c-pe" style={{ fontSize: 12.5 }}>{f.num(s.pe, 1)}</span>
-                <span className="num r c-cap" style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{f.big(s.marketCap)}</span>
+                <span className="r c-chg"><Badge value={stock.changePct} /></span>
+                <span className="num r c-pe" style={{ fontSize: 12.5 }}>{format.num(stock.pe, 1)}</span>
+                <span className="num r c-cap" style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{format.big(stock.marketCap)}</span>
               </Link>
             ))}
           </div>

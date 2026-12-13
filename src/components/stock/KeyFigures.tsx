@@ -13,9 +13,8 @@ interface RangeProps {
   note?: ReactNode;
 }
 
-// Low and high with a marker for where the price sits between them.
 function RangeBar({ label, low, high, position, note }: RangeProps) {
-  const f = useFormat();
+  const format = useFormat();
   return (
     <div style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0 10px' }}>
@@ -27,8 +26,8 @@ function RangeBar({ label, low, high, position, note }: RangeProps) {
         <span className="rng-dot" style={{ left: `${position}%` }} />
       </div>
       <div className="num" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, fontSize: 12 }}>
-        <span>{f.price(low)}</span>
-        <span>{f.price(high)}</span>
+        <span>{format.price(low)}</span>
+        <span>{format.price(high)}</span>
       </div>
     </div>
   );
@@ -36,25 +35,25 @@ function RangeBar({ label, low, high, position, note }: RangeProps) {
 
 export function KeyFigures({ summary }: { summary: StockSummary }) {
   const { t } = useT();
-  const f = useFormat();
-  const s = summary;
-  const money = (text: string) => `${text} ${s.currency}`;
-  const dayPosition = s.low !== null && s.high !== null ? rangePosition(s.low, s.high, s.price) : null;
-  const yearPosition = s.low52 !== null && s.high52 !== null ? rangePosition(s.low52, s.high52, s.price) : null;
+  const format = useFormat();
+  const stock = summary;
+  const money = (text: string) => `${text} ${stock.currency}`;
+  const dayPosition = stock.low !== null && stock.high !== null ? rangePosition(stock.low, stock.high, stock.price) : null;
+  const yearPosition = stock.low52 !== null && stock.high52 !== null ? rangePosition(stock.low52, stock.high52, stock.price) : null;
 
   const rows = [
-    { key: 'open', value: f.price(s.open) },
-    { key: 'prevClose', value: f.price(s.prevClose) },
+    { key: 'open', value: format.price(stock.open) },
+    { key: 'prevClose', value: format.price(stock.prevClose) },
   ];
-  if (s.kind === 'stock') {
+  if (stock.kind === 'stock') {
     rows.push(
-      { key: 'volume', value: f.big(s.volume) },
-      { key: 'avgVolume', value: f.big(s.avgVolume) },
-      { key: 'relVolume', value: s.volume !== null && s.avgVolume ? `${f.num(s.volume / s.avgVolume)}×` : DASH },
-      { key: 'marketCap', value: s.marketCap !== null ? money(f.big(s.marketCap)) : DASH },
-      { key: 'pe', value: f.num(s.pe, 1) },
-      { key: 'eps', value: s.eps !== null ? money(f.num(s.eps)) : DASH },
-      { key: 'dividend', value: s.dividend !== null ? `${money(f.num(s.dividend))} · ${f.plainPct(s.dividendYield)}` : DASH },
+      { key: 'volume', value: format.big(stock.volume) },
+      { key: 'avgVolume', value: format.big(stock.avgVolume) },
+      { key: 'relVolume', value: stock.volume !== null && stock.avgVolume ? `${format.num(stock.volume / stock.avgVolume)}×` : DASH },
+      { key: 'marketCap', value: stock.marketCap !== null ? money(format.big(stock.marketCap)) : DASH },
+      { key: 'pe', value: format.num(stock.pe, 1) },
+      { key: 'eps', value: stock.eps !== null ? money(format.num(stock.eps)) : DASH },
+      { key: 'dividend', value: stock.dividend !== null ? `${money(format.num(stock.dividend))} · ${format.plainPct(stock.dividendYield)}` : DASH },
     );
   }
 
@@ -64,18 +63,18 @@ export function KeyFigures({ summary }: { summary: StockSummary }) {
       {rows.map((row) => (
         <LeaderRow key={row.key} label={t(`stock.sk.${row.key}`)} numeric>{row.value}</LeaderRow>
       ))}
-      {dayPosition !== null && <RangeBar label={t('stock.sk.dayRange')} low={s.low!} high={s.high!} position={dayPosition} />}
+      {dayPosition !== null && <RangeBar label={t('stock.sk.dayRange')} low={stock.low!} high={stock.high!} position={dayPosition} />}
       {yearPosition !== null && (
         <RangeBar
           label={t('stock.w52')}
-          low={s.low52!}
-          high={s.high52!}
+          low={stock.low52!}
+          high={stock.high52!}
           position={yearPosition}
           note={
             <>
-              <span className="num">{f.pct(Math.max(0, (s.price / s.low52! - 1) * 100), 1)}</span> {t('stock.w52l')}
+              <span className="num">{format.pct(Math.max(0, (stock.price / stock.low52! - 1) * 100), 1)}</span> {t('stock.w52l')}
               {' · '}
-              <span className="num">{f.pct(Math.min(0, (s.price / s.high52! - 1) * 100), 1)}</span> {t('stock.w52n')}
+              <span className="num">{format.pct(Math.min(0, (stock.price / stock.high52! - 1) * 100), 1)}</span> {t('stock.w52n')}
             </>
           }
         />

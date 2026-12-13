@@ -16,33 +16,31 @@ import { LeaderRow } from '../stock/LeaderRow';
 // A fund has one NAV a business day: no intraday ranges, no candles, no volume or indicators.
 const RANGES: Range[] = ['1M', '6M', '1Y', '5Y'];
 const DEFAULT_FUND_RANGE: Range = '1Y';
-// The stock chart's range labels, whose order these ranges are looked up in.
 const LABEL_ORDER: Range[] = ['1D', '5D', '1M', '6M', '1Y', '5Y'];
 const NO_INDICATORS: Record<Indicator, boolean> = { sma20: false, sma50: false, bb: false, vol: false, rsi: false };
 const PLOT_AREA_HEIGHT = 420;
 
-// "Swedbank Robur · Equity fund"
-function useKindLine(inst: Listing) {
+function useKindLine(instrument: Listing) {
   const { t } = useT();
-  return [t('common.fund'), inst.company, inst.category && t(`stock.fund.cat.${inst.category}`)].filter(Boolean).join(' · ');
+  return [t('common.fund'), instrument.company, instrument.category && t(`stock.fund.cat.${instrument.category}`)].filter(Boolean).join(' · ');
 }
 
 function NavHero({ summary, facts }: { summary: StockSummary; facts?: FundFacts }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const hasChange = summary.prevClose !== summary.price || summary.change !== 0;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px 12px', marginTop: 14 }}>
       <span style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-        <span className="num hero-price">{f.price(summary.price)}</span>
+        <span className="num hero-price">{format.price(summary.price)}</span>
         <span style={{ fontSize: 13, color: 'var(--ink3)' }}>{summary.currency}</span>
       </span>
       {hasChange && (
         <span className={`num bdg ${direction(summary.changePct)}`} style={{ fontSize: 15, minWidth: 0 }}>
-          {f.signed(summary.change, 2, 4)} ({f.pct(summary.changePct)})
+          {format.signed(summary.change, 2, 4)} ({format.pct(summary.changePct)})
         </span>
       )}
-      {facts && <span className="pill">{t('common.navOn', { date: f.date(`${facts.navDate}T12:00:00Z`, 'UTC') })}</span>}
+      {facts && <span className="pill">{t('common.navOn', { date: format.date(`${facts.navDate}T12:00:00Z`, 'UTC') })}</span>}
     </div>
   );
 }
@@ -53,16 +51,16 @@ const rangeReturn = (history: History) => {
   return (visible[visible.length - 1].c / (history.prevClose ?? visible[0].c) - 1) * 100;
 };
 
-function FundChart({ inst }: { inst: Listing }) {
+function FundChart({ instrument }: { instrument: Listing }) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const [params, setParams] = useSearchParams();
-  const range = RANGES.find((r) => r === params.get('range')) ?? DEFAULT_FUND_RANGE;
-  const { data, error, loading } = useHistory(inst.symbol, range);
+  const range = RANGES.find((option) => option === params.get('range')) ?? DEFAULT_FUND_RANGE;
+  const { data, error, loading } = useHistory(instrument.symbol, range);
   const history = data && !isUnavailable(data) && data.candles.length > data.warmup ? data : undefined;
   const change = history ? rangeReturn(history) : null;
   const labels = list('stock.ranges');
-  const labelOf = (r: Range) => labels[LABEL_ORDER.indexOf(r)];
+  const labelOf = (option: Range) => labels[LABEL_ORDER.indexOf(option)];
 
   function setRange(value: Range) {
     const next = new URLSearchParams(params);
@@ -71,10 +69,10 @@ function FundChart({ inst }: { inst: Listing }) {
     setParams(next, { replace: true });
   }
 
-  function plotArea() {
+  function renderPlot() {
     if (history) {
-      const label = t('stock.chart', { name: inst.name, range: labelOf(range), pct: f.pct(change) });
-      return <ChartPlot key={`${inst.symbol} ${range}`} history={history} exchange={inst.exchange} type="line" shown={NO_INDICATORS} label={label} valueLabel={t('stock.fund.nav')} />;
+      const label = t('stock.chart', { name: instrument.name, range: labelOf(range), pct: format.pct(change) });
+      return <ChartPlot key={`${instrument.symbol} ${range}`} history={history} exchange={instrument.exchange} type="line" shown={NO_INDICATORS} label={label} valueLabel={t('stock.fund.nav')} />;
     }
     if (loading) return <Loading height={PLOT_AREA_HEIGHT} />;
     if (error) return <ErrorNotice height={PLOT_AREA_HEIGHT} />;
@@ -84,21 +82,20 @@ function FundChart({ inst }: { inst: Listing }) {
   return (
     <div className="pnl">
       <div className="tb">
-        <Seg label={t('common.rgLabel')} options={RANGES.map((r) => ({ value: r, label: labelOf(r) }))} value={range} onChange={setRange} />
+        <Seg label={t('common.rgLabel')} options={RANGES.map((option) => ({ value: option, label: labelOf(option) }))} value={range} onChange={setRange} />
         {change !== null && (
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span className={`num ${direction(change)}`} style={{ fontSize: 13.5, fontWeight: 600 }}>{f.pct(change)}</span>
+            <span className={`num ${direction(change)}`} style={{ fontSize: 13.5, fontWeight: 600 }}>{format.pct(change)}</span>
             <span style={{ fontSize: 12, color: 'var(--ink3)' }}>{list('stock.per')[LABEL_ORDER.indexOf(range)]}</span>
           </span>
         )}
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink3)' }}>{t('stock.fund.chartNote')}</span>
       </div>
-      <div style={{ marginTop: 14 }}>{plotArea()}</div>
+      <div style={{ marginTop: 14 }}>{renderPlot()}</div>
     </div>
   );
 }
 
-// SRI 1 to 7 as seven cells with the fund's one filled.
 function RiskScale({ risk }: { risk: number }) {
   const { t } = useT();
   return (
@@ -121,15 +118,15 @@ function RiskScale({ risk }: { risk: number }) {
 
 function Facts({ summary, facts }: { summary: StockSummary; facts: FundFacts }) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const year = summary.low52 !== null && summary.high52 !== null ? rangePosition(summary.low52, summary.high52, summary.price) : null;
-  const day = (value: string) => f.date(`${value}T12:00:00Z`, 'UTC');
+  const day = (value: string) => format.date(`${value}T12:00:00Z`, 'UTC');
   return (
     <>
       <h2 className="ser pnl-title" style={{ marginBottom: 8 }}>{t('stock.fund.facts')}</h2>
-      <LeaderRow label={t('stock.fund.nav')} numeric>{`${f.price(summary.price)} ${summary.currency}`}</LeaderRow>
+      <LeaderRow label={t('stock.fund.nav')} numeric>{`${format.price(summary.price)} ${summary.currency}`}</LeaderRow>
       <LeaderRow label={t('stock.fund.navDate')} numeric>{day(facts.navDate)}</LeaderRow>
-      <LeaderRow label={t('stock.fund.fee')} numeric>{facts.ongoingCharge === null ? DASH : t('stock.fund.feeYear', { v: f.plainPct(facts.ongoingCharge) })}</LeaderRow>
+      <LeaderRow label={t('stock.fund.fee')} numeric>{facts.ongoingCharge === null ? DASH : t('stock.fund.feeYear', { v: format.plainPct(facts.ongoingCharge) })}</LeaderRow>
       <LeaderRow label={t('stock.fund.risk')}>{facts.risk === null ? DASH : <RiskScale risk={facts.risk} />}</LeaderRow>
       <LeaderRow label={t('stock.fund.type')}>{t(`stock.fund.cat.${facts.category}`)}</LeaderRow>
       <LeaderRow label={t('stock.fund.style')}>{facts.indexFund === null ? DASH : t(facts.indexFund ? 'stock.fund.indexFund' : 'stock.fund.active')}</LeaderRow>
@@ -150,8 +147,8 @@ function Facts({ summary, facts }: { summary: StockSummary; facts: FundFacts }) 
             <span className="rng-dot" style={{ left: `${year}%` }} />
           </div>
           <div className="num" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, fontSize: 12 }}>
-            <span>{f.price(summary.low52)}</span>
-            <span>{f.price(summary.high52)}</span>
+            <span>{format.price(summary.low52)}</span>
+            <span>{format.price(summary.high52)}</span>
           </div>
         </div>
       )}
@@ -164,11 +161,11 @@ function Facts({ summary, facts }: { summary: StockSummary; facts: FundFacts }) 
 
 function Returns({ facts }: { facts: FundFacts }) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const labels = list('stock.fund.periods');
   const rows = FUND_PERIODS.map((period, i) => ({ label: labels[i], value: facts.returns[period] }));
   // Scaled to the periods up to a year; longer moves simply fill their half of the track.
-  const top = Math.max(1, ...rows.slice(0, 6).map((r) => Math.abs(r.value ?? 0)));
+  const top = Math.max(1, ...rows.slice(0, 6).map((row) => Math.abs(row.value ?? 0)));
   const half = (value: number) => Math.min(50, (Math.abs(value) / top) * 50);
   return (
     <div>
@@ -196,7 +193,7 @@ function Returns({ facts }: { facts: FundFacts }) {
                   )}
                 </span>
               </td>
-              <td className={direction(row.value)} style={{ fontWeight: 600 }}>{f.pct(row.value, 1)}</td>
+              <td className={direction(row.value)} style={{ fontWeight: 600 }}>{format.pct(row.value, 1)}</td>
             </tr>
           ))}
         </tbody>
@@ -205,42 +202,41 @@ function Returns({ facts }: { facts: FundFacts }) {
   );
 }
 
-export function FundPage({ inst }: { inst: Listing }) {
+export function FundPage({ instrument }: { instrument: Listing }) {
   const { t } = useT();
-  const { data: detail, error, loading } = useDetail(inst.symbol);
+  const { data: detail, error, loading } = useDetail(instrument.symbol);
   const facts = detail?.fund;
-  const kindLine = useKindLine(inst);
-  usePageTitle(inst.name);
+  const kindLine = useKindLine(instrument);
+  usePageTitle(instrument.name);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem('lastStock', inst.symbol);
+      sessionStorage.setItem('lastStock', instrument.symbol);
     } catch {
       // Storage can be blocked; the page works without it.
     }
-  }, [inst.symbol]);
+  }, [instrument.symbol]);
 
   return (
     <main className="wrap page">
       <section className="st-head">
         <div style={{ minWidth: 0 }}>
           <p className="lbl" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '0 0 10px' }}>
-            <span className="num st-sym">{shortSymbol(inst.symbol)}</span>
+            <span className="num st-sym">{shortSymbol(instrument.symbol)}</span>
             <span>{kindLine}</span>
           </p>
-          <h1 className="ser h1">{inst.name}</h1>
+          <h1 className="ser h1">{instrument.name}</h1>
           {detail ? <NavHero summary={detail.summary} facts={facts} /> : <div style={{ height: 62 }} />}
         </div>
         <div className="st-acts">
-          <AddToList symbol={inst.symbol} />
+          <AddToList symbol={instrument.symbol} />
         </div>
       </section>
 
       <section className="st-top">
         {facts?.history ? (
-          <FundChart inst={inst} />
+          <FundChart instrument={instrument} />
         ) : facts ? (
-          // No NAV history to chart: the published returns take the chart's place.
           <section className="pnl">
             <Returns facts={facts} />
             <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>{t('stock.fund.noChart', { company: facts.company })}</p>

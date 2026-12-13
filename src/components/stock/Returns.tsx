@@ -8,7 +8,6 @@ import { PanelTitle } from '../ui';
 
 const lastClose = (history: History) => history.candles[history.candles.length - 1].c;
 
-// Bar from the centre line for the stock, a tick for the index, both on the same scale.
 function ReturnBar({ own, index, top }: { own: number | null; index: number | null; top: number }) {
   const half = (value: number) => Math.min(50, (Math.abs(value) / top) * 50);
   return (
@@ -21,12 +20,11 @@ function ReturnBar({ own, index, top }: { own: number | null; index: number | nu
   );
 }
 
-// Price return over standard periods, next to the region's index.
-export function Returns({ inst, price }: { inst: Listing; price: number }) {
+export function Returns({ instrument, price }: { instrument: Listing; price: number }) {
   const { t, list } = useT();
-  const f = useFormat();
-  const benchmark = findInstrument(BENCHMARK[inst.region])!;
-  const symbols = [inst.symbol, benchmark.symbol];
+  const format = useFormat();
+  const benchmark = findInstrument(BENCHMARK[instrument.region])!;
+  const symbols = [instrument.symbol, benchmark.symbol];
   // Daily bars cover every period up to a year; the five-year figure needs the weekly ones.
   const year = useHistories(symbols, '1Y');
   const fiveYears = useHistories(symbols, '5Y');
@@ -47,7 +45,7 @@ export function Returns({ inst, price }: { inst: Listing; price: number }) {
   // Scaled to the periods up to a year; a larger five-year move simply fills its half of the track.
   const top = Math.max(1, ...rows.slice(0, -1).flatMap((r) => [Math.abs(r.own ?? 0), Math.abs(r.index ?? 0)]));
   const figure = (value: number | null, loading: boolean) =>
-    loading ? <span className="skel" style={{ display: 'inline-block', width: 44, height: 6 }} /> : f.pct(value, 1);
+    loading ? <span className="skel" style={{ display: 'inline-block', width: 44, height: 6 }} /> : format.pct(value, 1);
 
   return (
     <div>
@@ -58,7 +56,7 @@ export function Returns({ inst, price }: { inst: Listing; price: number }) {
           <tr>
             <th scope="col"><span className="sr">{t('stock.perfPeriod')}</span></th>
             <td />
-            <th scope="col">{shortSymbol(inst.symbol)}</th>
+            <th scope="col">{shortSymbol(instrument.symbol)}</th>
             <th scope="col"><span className="ret-key" aria-hidden="true" />{benchmark.name}</th>
           </tr>
         </thead>

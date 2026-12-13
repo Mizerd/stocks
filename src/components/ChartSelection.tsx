@@ -3,7 +3,6 @@ import { pointDiff } from '../lib/chart';
 import type { Point } from '../lib/chart';
 import { direction, useFormat } from '../lib/format';
 
-// A point of the chart with its place in the plot, in percent of the plot's width and height.
 export interface Mark extends Point {
   left: number;
   top: number;
@@ -31,7 +30,6 @@ function Marker({ mark, pinned, price, date }: { mark: Mark; pinned: boolean; pr
   );
 }
 
-// Lines, dots and tags for the hovered and the anchored point. Fills the plot it is placed in.
 export function ChartSelection({ hover, anchor, price, date }: Props) {
   return (
     <div aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
@@ -44,10 +42,9 @@ export function ChartSelection({ hover, anchor, price, date }: Props) {
   );
 }
 
-// One line above the plot: the change between the anchored and the hovered point.
 export function SelectionReadout({ hover, anchor, price, date }: Props) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const diff = anchor && hover ? pointDiff(anchor, hover) : null;
 
   return (
@@ -59,7 +56,7 @@ export function SelectionReadout({ hover, anchor, price, date }: Props) {
         <>
           <span>{date(diff.from.t)} → {date(diff.to.t)}</span>
           <span className={direction(diff.pct)} style={{ fontWeight: 600 }}>
-            {f.signed(diff.change, 2, Math.abs(diff.from.c) < 10 ? 3 : 2)} ({f.pct(diff.pct)})
+            {format.signed(diff.change, 2, Math.abs(diff.from.c) < 10 ? 3 : 2)} ({format.pct(diff.pct)})
           </span>
         </>
       )}

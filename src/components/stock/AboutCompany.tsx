@@ -8,7 +8,6 @@ import { LeaderRow } from './LeaderRow';
 const LICENCE_URL = 'https://creativecommons.org/licenses/by-sa/4.0/';
 const textStyle = { margin: '0 0 6px', maxWidth: '68ch', color: 'var(--ink2)', lineHeight: 1.6, textWrap: 'pretty' } as const;
 
-// A few sentences about the company: Wikipedia in the reader's language, else the exchange's own text.
 function Summary({ detail }: { detail: StockDetail }) {
   const { t, lang } = useT();
   const about = useAbout(detail.summary.symbol, lang);

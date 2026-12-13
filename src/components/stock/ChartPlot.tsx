@@ -40,20 +40,18 @@ interface Props {
   type: ChartType;
   shown: Record<Indicator, boolean>;
   label: string;
-  // Given, the readout shows this name and the close alone, for series with one value a day (fund NAVs).
   valueLabel?: string;
 }
 
-// The time an intraday chart spans: a session from its first bar, or the US pre-market up to the open.
-function timeWindow(history: History, exchange: ExchangeId): { start: number; minutes: number } {
-  const ex = EXCHANGES[exchange];
+function timeWindow(history: History, exchangeId: ExchangeId): { start: number; minutes: number } {
+  const exchange = EXCHANGES[exchangeId];
   const { session } = history;
   if (session?.kind === 'premarket') {
-    const start = zonedTime(session.day, US_PREMARKET_OPEN, ex.timezone).getTime();
-    return { start, minutes: (zonedTime(session.day, ex.open, ex.timezone).getTime() - start) / MINUTE };
+    const start = zonedTime(session.day, US_PREMARKET_OPEN, exchange.timezone).getTime();
+    return { start, minutes: (zonedTime(session.day, exchange.open, exchange.timezone).getTime() - start) / MINUTE };
   }
   const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-  return { start: history.candles[0].t, minutes: minutes(ex.close) - minutes(ex.open) };
+  return { start: history.candles[0].t, minutes: minutes(exchange.close) - minutes(exchange.open) };
 }
 
 const rsiY = (value: number) => RSI_PAD + ((RSI_H - 2 * RSI_PAD) * (100 - value)) / 100;
@@ -84,7 +82,6 @@ function barSpan(history: History, exchange: ExchangeId, plotWidth: number): num
 const rect = (x: number, y: number, width: number, height: number) =>
   `M${x.toFixed(1)} ${y.toFixed(1)}h${width.toFixed(1)}v${height.toFixed(1)}h-${width.toFixed(1)}z`;
 
-// Rising and falling candles as two paths, so each can have its own fill.
 function candlePaths(bars: Candle[], x: (i: number) => number, y: (v: number) => number, width: number) {
   let up = '';
   let down = '';
@@ -121,11 +118,9 @@ function bandArea(points: [number, number][][], floor: [number, number][][]): st
   return points.map((run, k) => `${smoothPath(run)}${smoothPath([...floor[k]].reverse(), 'L')}Z`).join('');
 }
 
-// Positions, indicators and every SVG path of the chart. Built once per history and options,
-// not on each pointer move.
 function buildChart(history: History, exchange: ExchangeId, type: ChartType, shown: Record<Indicator, boolean>, spanMs: number) {
   const intraday = history.interval === 'intraday';
-  const closes = history.candles.map((c) => c.c);
+  const closes = history.candles.map((candle) => candle.c);
   const bars = history.candles.slice(history.warmup);
   const last = bars.length - 1;
   const sma20 = sma(closes, 20).slice(history.warmup);
@@ -181,13 +176,13 @@ function buildChart(history: History, exchange: ExchangeId, type: ChartType, sho
 type Chart = ReturnType<typeof buildChart>;
 type Paths = Chart['paths'];
 
-function axisLabels(chart: Chart, range: History['range'], narrow: boolean, f: Format) {
+function axisLabels(chart: Chart, range: History['range'], narrow: boolean, format: Format) {
   const { intraday, bars, ticks, slots, step, start } = chart;
   const date = (time: number) => {
-    if (intraday) return f.time(time);
-    if (range === '5Y') return f.month(time, true);
-    if (range === '1Y') return f.month(time);
-    return f.dateShort(time, 'UTC');
+    if (intraday) return format.time(time);
+    if (range === '5Y') return format.month(time, true);
+    if (range === '1Y') return format.month(time);
+    return format.dateShort(time, 'UTC');
   };
   const at = (share: number, time: number) => ({ share, text: date(time) });
   const count = Math.min(narrow ? 3 : 6, slots);
@@ -202,7 +197,7 @@ function axisLabels(chart: Chart, range: History['range'], narrow: boolean, f: F
   const decimals = tickStep >= 10 ? 0 : tickStep >= 1 ? 1 : tickStep >= 0.01 ? 2 : 3;
   const close = bars[bars.length - 1].c;
   // Index levels in the tens of thousands would not fit the axis with decimals.
-  return { x, y: ticks.map((v) => f.num(v, decimals)), last: close >= 10_000 ? f.num(close, 0) : f.price(close) };
+  return { x, y: ticks.map((v) => format.num(v, decimals)), last: close >= 10_000 ? format.num(close, 0) : format.price(close) };
 }
 
 interface MainProps {
@@ -269,8 +264,7 @@ const RsiSvg = memo(function RsiSvg({ paths }: { paths: Paths }) {
 export function ChartPlot({ history, exchange, type, shown, label, valueLabel }: Props) {
   const { t } = useT();
   const { lang } = useSettings();
-  // Formatting builds Intl formatters, so the axis labels are made once, not on every hover.
-  const f = useMemo(() => createFormat(lang), [lang]);
+  const format = useMemo(() => createFormat(lang), [lang]);
   const plot = useRef<HTMLDivElement>(null);
   const plotWidth = useWidth(plot);
 
@@ -283,45 +277,44 @@ export function ChartPlot({ history, exchange, type, shown, label, valueLabel }:
   const last = bars.length - 1;
   const percentY = (value: number) => `${100 - ((value - scale.min) / (scale.max - scale.min)) * 100}%`;
 
-
   const base = history.prevClose ?? bars[0].c;
   const tone = toneOf(bars[last].c - base);
 
-  const barDate = (time: number) => (intraday ? f.time(time) : f.date(time, 'UTC'));
+  const barDate = (time: number) => (intraday ? format.time(time) : format.date(time, 'UTC'));
 
   const shares = useMemo(() => xs.map((x) => x / W), [xs]);
   const selection = useChartSelection(shares, slotWidth / W);
   const markOf = (i: number | null): Mark | null =>
     i === null ? null : { t: bars[i].t, c: bars[i].c, left: (xs[i] / W) * 100, top: parseFloat(percentY(bars[i].c)) };
-  const marks = { hover: markOf(selection.hover), anchor: markOf(selection.anchor), price: f.price, date: barDate };
+  const marks = { hover: markOf(selection.hover), anchor: markOf(selection.anchor), price: format.price, date: barDate };
 
   const active = selection.hover ?? selection.anchor ?? last;
   const bar = bars[active];
   const before = history.candles[history.warmup + active - 1]?.c ?? history.prevClose;
   const change = before ? (bar.c / before - 1) * 100 : null;
 
-  const axes = useMemo(() => axisLabels(chart, history.range, plotWidth > 0 && plotWidth < 480, f), [chart, history.range, plotWidth, f]);
+  const axes = useMemo(() => axisLabels(chart, history.range, plotWidth > 0 && plotWidth < 480, format), [chart, history.range, plotWidth, format]);
 
   return (
     <div>
       <div className="num" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px', minHeight: 20, fontSize: 12, color: 'var(--ink2)' }}>
         <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{barDate(bar.t)}</span>
         {valueLabel ? (
-          <span>{valueLabel} {f.price(bar.c)}</span>
+          <span>{valueLabel} {format.price(bar.c)}</span>
         ) : (
           <>
-            <span>{t('stock.o')} {f.price(bar.o)}</span>
-            <span>{t('stock.h')} {f.price(bar.h)}</span>
-            <span>{t('stock.l')} {f.price(bar.l)}</span>
-            <span>{t('stock.c')} {f.price(bar.c)}</span>
+            <span>{t('stock.o')} {format.price(bar.o)}</span>
+            <span>{t('stock.h')} {format.price(bar.h)}</span>
+            <span>{t('stock.l')} {format.price(bar.l)}</span>
+            <span>{t('stock.c')} {format.price(bar.c)}</span>
           </>
         )}
-        <span className={direction(change)} style={{ fontWeight: 500 }}>{f.pct(change)}</span>
-        {drawn.sma20 && <span style={{ color: 'var(--brass)' }}>SMA 20 {f.price(sma20[active])}</span>}
-        {drawn.sma50 && <span>SMA 50 {f.price(sma50[active])}</span>}
+        <span className={direction(change)} style={{ fontWeight: 500 }}>{format.pct(change)}</span>
+        {drawn.sma20 && <span style={{ color: 'var(--brass)' }}>SMA 20 {format.price(sma20[active])}</span>}
+        {drawn.sma50 && <span>SMA 50 {format.price(sma50[active])}</span>}
         {drawn.bb && (
           <span style={{ color: 'var(--ink3)' }}>
-            {t('stock.bb')} {bands[active] ? `${f.price(bands[active].lower)}–${f.price(bands[active].upper)}` : DASH}
+            {t('stock.bb')} {bands[active] ? `${format.price(bands[active].lower)}–${format.price(bands[active].upper)}` : DASH}
           </span>
         )}
         {missing.length > 0 && (
@@ -374,7 +367,7 @@ export function ChartPlot({ history, exchange, type, shown, label, valueLabel }:
           <div style={{ position: 'relative', flex: 1, minWidth: 0, height: VOLUME_H, borderBottom: '1px solid var(--hair)' }}>
             <VolumeSvg paths={paths} solid={plotWidth / chart.barSlots < SOLID_BAR_PX} />
             <span className="lbl" style={subLabelStyle}>
-              {t('stock.vol')} · <span className="num" style={{ color: 'var(--ink)', textTransform: 'none' }}>{f.big(bar.v)}</span>
+              {t('stock.vol')} · <span className="num" style={{ color: 'var(--ink)', textTransform: 'none' }}>{format.big(bar.v)}</span>
             </span>
           </div>
           <div style={{ flex: 'none', width: AXIS_WIDTH }} />
@@ -390,7 +383,7 @@ export function ChartPlot({ history, exchange, type, shown, label, valueLabel }:
         <div style={{ marginTop: 10 }}>
           {/* Above the panel rather than over it, where it would hide a line near 100. */}
           <span className="lbl" style={{ display: 'block' }}>
-            RSI 14{has.rsi && <> · <span className="num" style={{ color: 'var(--ink)' }}>{f.num(rsi14[active], 1)}</span></>}
+            RSI 14{has.rsi && <> · <span className="num" style={{ color: 'var(--ink)' }}>{format.num(rsi14[active], 1)}</span></>}
           </span>
           <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
             <div style={{ position: 'relative', flex: 1, minWidth: 0, height: RSI_H, borderBottom: '1px solid var(--hair)' }}>
