@@ -33,7 +33,21 @@ export function parseDecimal(text: string): number | null {
     s = s.replaceAll(thousands, '');
   }
   s = s.replace(',', '.');
-  return /^\d+(\.\d+)?$|^\.\d+$/.test(s) ? Number(s) : null;
+  const value = Number(s);
+  return /^\d+(\.\d+)?$|^\.\d+$/.test(s) && Number.isFinite(value) ? value : null;
+}
+
+export function validatePosition(quantityText: string, priceText: string) {
+  const required = Boolean(quantityText.trim() || priceText.trim());
+  const quantity = parseDecimal(quantityText);
+  const buyPrice = parseDecimal(priceText);
+  const errors: { quantity?: string; buyPrice?: string } = {};
+
+  if (required) {
+    if (!quantity) errors.quantity = quantityText.trim() ? 'portfolio.eNum' : 'portfolio.missingQuantity';
+    if (!buyPrice) errors.buyPrice = priceText.trim() ? 'portfolio.eNum' : 'portfolio.missingPrice';
+  }
+  return { required, quantity, buyPrice, errors };
 }
 
 const positive = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);

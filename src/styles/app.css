@@ -511,6 +511,7 @@
 
 /* Add / edit form */
 .ef{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px 16px;align-items:start;width:100%}
+.ef-hint{grid-column:1/-1;margin:0;font-size:13.5px;color:var(--ink2)}
 .ef-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .ef-f .fld{min-width:0}
 .ef-f .fld[aria-invalid="true"]{border-color:var(--down)}

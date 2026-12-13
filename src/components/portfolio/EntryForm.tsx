@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { findInstrument } from '../../../shared/catalog';
 import type { Listing } from '../../../shared/types';
 import { useT } from '../../i18n';
-import { isDate, NOTE_MAX, parseDecimal, type ListEntry } from '../../lib/myList';
+import { isDate, NOTE_MAX, validatePosition, type ListEntry } from '../../lib/myList';
 import { useListings } from '../../lib/universe';
 import { symbolLabel } from '../Search';
 import { StockPicker } from './StockPicker';
@@ -20,7 +20,6 @@ type Errors = Partial<Record<'stock' | 'quantity' | 'buyPrice' | 'buyDate', stri
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
-// Add or edit one stock of the list. Quantity and buy price are optional, but go together.
 export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
   const { t } = useT();
   const id = useId();
@@ -32,27 +31,21 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
   const [buyPrice, setBuyPrice] = useState(entry?.buyPrice?.toString() ?? '');
   const [buyDate, setBuyDate] = useState(entry?.buyDate ?? '');
   const [note, setNote] = useState(entry?.note ?? '');
-  const [errors, setErrors] = useState<Errors>({});
+  const [submitted, setSubmitted] = useState(false);
+  const position = validatePosition(quantity, buyPrice);
+  const errors: Errors = position.errors;
+  if (submitted && !inst) errors.stock = 'portfolio.eStock';
+  if (buyDate && (!isDate(buyDate) || buyDate > today())) errors.buyDate = 'portfolio.eDate';
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const found: Errors = {};
-    const qty = quantity.trim() ? parseDecimal(quantity) : undefined;
-    const price = buyPrice.trim() ? parseDecimal(buyPrice) : undefined;
-    if (!inst) found.stock = t('portfolio.eStock');
-    if (qty === null || qty === 0) found.quantity = t('portfolio.eNum');
-    if (price === null || price === 0) found.buyPrice = t('portfolio.eNum');
-    if (!found.quantity && !found.buyPrice && (qty == null) !== (price == null)) {
-      found[qty == null ? 'quantity' : 'buyPrice'] = t('portfolio.eBoth');
-    }
-    if (buyDate && (!isDate(buyDate) || buyDate > today())) found.buyDate = t('portfolio.eDate');
-    setErrors(found);
-    if (!inst || Object.keys(found).length > 0) return;
+  function saveEntry(event: FormEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!inst || Object.keys(errors).length > 0) return;
 
     const saved: ListEntry = { symbol: inst.symbol };
-    if (qty && price) {
-      saved.quantity = qty;
-      saved.buyPrice = price;
+    if (position.quantity && position.buyPrice) {
+      saved.quantity = position.quantity;
+      saved.buyPrice = position.buyPrice;
     }
     if (buyDate) saved.buyDate = buyDate;
     if (note.trim()) saved.note = note.trim();
@@ -60,13 +53,22 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
   }
 
   function error(field: keyof Errors) {
-    return errors[field] && <p id={`${id}-${field}-err`} className="ef-err" role="alert">{errors[field]}</p>;
+    return errors[field] && <p id={`${id}-${field}-err`} className="ef-err" role="alert">{t(errors[field])}</p>;
   }
-  const describedBy = (field: keyof Errors) => (errors[field] ? `${id}-${field}-err` : undefined);
+  function describedBy(field: keyof Errors) {
+    const ids = [];
+    if (field === 'quantity' || field === 'buyPrice') ids.push(`${id}-hint`);
+    if (errors[field]) ids.push(`${id}-${field}-err`);
+    return ids.join(' ') || undefined;
+  }
+
   const optional = <span className="ef-opt">{t('portfolio.optional')}</span>;
 
+  const positionLabel = position.required ? <span className="ef-opt">{t('portfolio.required')}</span> : optional;
+
   return (
-    <form className="ef" noValidate onSubmit={submit}>
+    <form className="ef" noValidate onSubmit={saveEntry}>
+      <p className="ef-hint" id={`${id}-hint`}>{t('portfolio.positionHint')}</p>
       <div className="ef-f ef-stock">
         {inst ? (
           <>
@@ -86,18 +88,18 @@ export function EntryForm({ entry, taken, onSave, onCancel }: Props) {
         {error('stock')}
       </div>
       <div className="ef-f">
-        <label className="lbl" htmlFor={`${id}-qty`}>{t('portfolio.fQty')} {optional}</label>
+        <label className="lbl" htmlFor={`${id}-qty`}>{t('portfolio.fQty')} {positionLabel}</label>
         <input
-          id={`${id}-qty`} className="fld num" type="text" inputMode="decimal" autoComplete="off"
+          id={`${id}-qty`} className="fld num" type="text" inputMode="decimal" required={position.required} autoComplete="off"
           value={quantity} aria-invalid={!!errors.quantity} aria-describedby={describedBy('quantity')}
           onChange={(e) => setQuantity(e.target.value)}
         />
         {error('quantity')}
       </div>
       <div className="ef-f">
-        <label className="lbl" htmlFor={`${id}-price`}>{t('portfolio.fPrice')}{inst && `, ${inst.currency}`} {optional}</label>
+        <label className="lbl" htmlFor={`${id}-price`}>{t('portfolio.fPrice')}{inst && `, ${inst.currency}`} {positionLabel}</label>
         <input
-          id={`${id}-price`} className="fld num" type="text" inputMode="decimal" autoComplete="off"
+          id={`${id}-price`} className="fld num" type="text" inputMode="decimal" required={position.required} autoComplete="off"
           value={buyPrice} aria-invalid={!!errors.buyPrice} aria-describedby={describedBy('buyPrice')}
           onChange={(e) => setBuyPrice(e.target.value)}
         />
