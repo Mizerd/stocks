@@ -26,7 +26,6 @@ export function parseSummary(body: string, lang: Lang): CompanyAbout | null {
   return { extract, description: typeof page.description === 'string' ? page.description : null, url, lang };
 }
 
-// Title of the Lithuanian article linked from an English page, from the action API's langlinks.
 export function parseLangLink(body: string): string | null {
   const pages = Object.values(JSON.parse(body).query?.pages ?? {}) as { langlinks?: { '*'?: string }[] }[];
   return pages[0]?.langlinks?.[0]?.['*'] ?? null;
@@ -36,28 +35,26 @@ const WIKIDATA = 'https://www.wikidata.org/w/api.php?format=json&action=';
 // Wikidata items of the two US exchanges, for stocks found by name.
 const EXCHANGE_ITEMS: Record<string, string> = { XNAS: 'Q82059', XNYS: 'Q13677' };
 
-function isinOf(inst: Instrument): string | undefined {
-  if (inst.provider === 'baltic') return inst.providerId;
-  if (inst.provider === 'euronext') return inst.providerId.split('-')[0];
-  return inst.isin;
+function isinOf(instrument: Instrument): string | undefined {
+  if (instrument.provider === 'baltic') return instrument.providerId;
+  if (instrument.provider === 'euronext') return instrument.providerId.split('-')[0];
+  return instrument.isin;
 }
 
-// The search text that finds exactly the company's Wikidata item: its ISIN, or its name and exchange.
-export function wikidataQuery(inst: Instrument): string | null {
-  const isin = isinOf(inst);
+export function wikidataQuery(instrument: Instrument): string | null {
+  const isin = isinOf(instrument);
   if (isin) return `haswbstatement:P946=${isin}`;
-  const exchange = EXCHANGE_ITEMS[inst.exchange];
-  return exchange ? `${inst.name.replace(/[^\p{L}\p{N}&.' -]/gu, ' ')} haswbstatement:P414=${exchange}` : null;
+  const exchange = EXCHANGE_ITEMS[instrument.exchange];
+  return exchange ? `${instrument.name.replace(/[^\p{L}\p{N}&.' -]/gu, ' ')} haswbstatement:P414=${exchange}` : null;
 }
 
-// English and Lithuanian article titles of the one item a search found; nothing when it is ambiguous.
 export function parseSitelinks(body: any): { en: string | null; lt: string | null } {
   const entity = Object.values(body?.entities ?? {})[0] as { sitelinks?: Record<string, { title: string }> } | undefined;
   return { en: entity?.sitelinks?.enwiki?.title ?? null, lt: entity?.sitelinks?.ltwiki?.title ?? null };
 }
 
-async function wikidataTitles(inst: Instrument) {
-  const query = wikidataQuery(inst);
+async function wikidataTitles(instrument: Instrument) {
+  const query = wikidataQuery(instrument);
   if (!query) return null;
   const search = await cachedJson(`${WIKIDATA}query&list=search&srlimit=2&srprop=&srsearch=${encodeURIComponent(query)}`, DAY_SECONDS);
   const hits = search?.query?.search ?? [];
@@ -70,21 +67,20 @@ async function summary(lang: Lang, title: string): Promise<CompanyAbout | null> 
   return parseSummary(await cachedText(summaryUrl(lang, title), DAY_SECONDS), lang);
 }
 
-async function lithuanianTitle(inst: Instrument): Promise<string | null> {
-  if (inst.symbol in LT_TITLES) return LT_TITLES[inst.symbol];
-  return inst.wiki ? parseLangLink(await cachedText(langLinkUrl(inst.wiki), DAY_SECONDS)) : null;
+async function lithuanianTitle(instrument: Instrument): Promise<string | null> {
+  if (instrument.symbol in LT_TITLES) return LT_TITLES[instrument.symbol];
+  return instrument.wiki ? parseLangLink(await cachedText(langLinkUrl(instrument.wiki), DAY_SECONDS)) : null;
 }
 
-// A short encyclopedic summary of the company, in Lithuanian when asked for and available.
 // Catalogue stocks name their article; other stocks are looked up on Wikidata.
-export async function about(inst: Instrument, lang: Lang): Promise<CompanyAbout | null> {
-  const found = inst.wiki ? null : await wikidataTitles(inst).catch(() => null);
+export async function about(instrument: Instrument, lang: Lang): Promise<CompanyAbout | null> {
+  const found = instrument.wiki ? null : await wikidataTitles(instrument).catch(() => null);
   if (lang === 'lt') {
-    const local = await (found ? Promise.resolve(found.lt) : lithuanianTitle(inst))
+    const local = await (found ? Promise.resolve(found.lt) : lithuanianTitle(instrument))
       .then((title) => (title ? summary('lt', title) : null))
       .catch(() => null);
     if (local) return local;
   }
-  const english = inst.wiki ?? found?.en;
+  const english = instrument.wiki ?? found?.en;
   return english ? summary('en', english) : null;
 }

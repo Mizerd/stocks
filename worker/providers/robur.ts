@@ -4,9 +4,7 @@ import type { FundCategory, FundFacts } from '../../shared/types';
 import { fetchText, shared, UpstreamError } from '../http';
 import { fundProvider, type FundEntry } from './funds';
 
-// Swedbank Robur's own public fund list (linked as "Fonder och kurser" from swedbankrobur.se). The page
-// carries every share class with its latest NAV, published returns, ongoing charges and risk indicator.
-// It publishes no NAV history without an API key, so these funds have no chart.
+// Robur publishes no NAV history without an API key, so these funds have no chart.
 const LIST_URL = 'https://swedbankrobur.fondlista.se/en';
 const COMPANY = 'Swedbank Robur';
 const TIMEZONE = 'Europe/Stockholm';
@@ -63,10 +61,9 @@ export function parseRoburList(html: string, now = Date.now()): FundEntry[] {
     });
   }
   // A NAV more than a month old belongs to a closed or suspended share class.
-  return entries.filter((e) => now - Date.parse(e.facts.navDate) < 31 * 24 * 3600 * 1000);
+  return entries.filter((item) => now - Date.parse(item.facts.navDate) < 31 * 24 * 3600 * 1000);
 }
 
-// The NAVs change once a day, so the parsed list is kept for hours in each data centre.
 export function roburFunds(): Promise<FundEntry[]> {
   return shared('funds:robur', 3 * 3600, async () => {
     const entries = parseRoburList(await fetchText(LIST_URL, 'text/html', { timeoutMs: 15000 }));

@@ -1,4 +1,3 @@
-// Reads one file out of a zip archive, inflating it with the platform's native decompressor.
 export async function unzipFile(zip: Uint8Array<ArrayBuffer>, name: string): Promise<string | null> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   // The end-of-central-directory record sits in the last 22 bytes, or before a trailing comment.

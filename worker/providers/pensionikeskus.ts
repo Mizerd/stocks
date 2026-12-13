@@ -4,8 +4,6 @@ import type { Candle, FundCategory, Instrument } from '../../shared/types';
 import { daysAgo, fetchBytes, fetchText, isoDay, shared, UpstreamError } from '../http';
 import { fundProvider, type FundEntry } from './funds';
 
-// Pensionikeskus, the Estonian pension registry, publishes the daily NAV of every Estonian II and III pillar
-// pension fund as public statistics, with a tab-separated download for any funds and dates.
 const BASE = 'https://www.pensionikeskus.ee/en/statistics';
 const PILLARS = {
   ii: { path: 'ii-pillar/nav-of-funded-pension', category: 'pension2' },
@@ -21,10 +19,9 @@ export interface PensionFundId {
   name: string;
 }
 
-// The statistics page lists each fund as a checkbox whose value is the fund's id in the download.
 export function parsePensionFundIds(html: string): PensionFundId[] {
   return [...html.matchAll(/<input type="checkbox" value="(\d+)"[^>]*id="fund_\1"\s*\/>\s*<label for="fund_\d+">([^<]+)<\/label>/g)]
-    .map((m) => ({ id: m[1], name: m[2].replaceAll('&amp;', '&').trim() }));
+    .map((match) => ({ id: match[1], name: match[2].replaceAll('&amp;', '&').trim() }));
 }
 
 export interface NavRow {
@@ -52,7 +49,6 @@ export function decodeUtf16(bytes: Uint8Array): string {
   try {
     return new TextDecoder('utf-16le').decode(bytes.subarray(start));
   } catch {
-    // Falls through.
   }
   const units = new Uint16Array(bytes.buffer, bytes.byteOffset + start, (bytes.length - start) >> 1);
   let text = '';
@@ -68,15 +64,14 @@ async function navRows(pillar: Pillar, ids: string[], from: string, to = isoDay(
 
 const companyOf = (name: string) => COMPANIES.find((c) => name.startsWith(`${c} `)) ?? name.split(' ')[0];
 
-// Every fund of one pillar with its latest NAV, the one before it and the NAV of a year ago.
 export function pensionEntries(pillar: Pillar, ids: PensionFundId[], recent: NavRow[], yearAgo: NavRow[]): FundEntry[] {
   const category = PILLARS[pillar].category;
   return ids.flatMap(({ id, name }) => {
-    const own = recent.filter((r) => r.name === name);
-    const last = own[own.length - 1];
+    const fundRows = recent.filter((row) => row.name === name);
+    const last = fundRows[fundRows.length - 1];
     if (!last) return [];
-    const prev = own[own.length - 2];
-    const base = yearAgo.filter((r) => r.name === name).pop();
+    const prev = fundRows[fundRows.length - 2];
+    const base = yearAgo.filter((row) => row.name === name).pop();
     const company = companyOf(name);
     const returns = { '1W': null, '1M': null, '3M': null, '6M': null, YTD: null, '1Y': base ? (last.nav / base.nav - 1) * 100 : null, '3Y': null, '5Y': null };
     return [{
@@ -98,7 +93,7 @@ export function pensionEntries(pillar: Pillar, ids: PensionFundId[], recent: Nav
 async function pillarFunds(pillar: Pillar): Promise<FundEntry[]> {
   const ids = parsePensionFundIds(await fetchText(`${BASE}/${PILLARS[pillar].path}/`, 'text/html'));
   if (ids.length === 0) throw new UpstreamError(`Pensionikeskus lists no ${pillar} pillar funds`);
-  const all = ids.map((f) => f.id);
+  const all = ids.map((fund) => fund.id);
   const [recent, yearAgo] = await Promise.all([
     navRows(pillar, all, isoDay(daysAgo(14))),
     navRows(pillar, all, isoDay(daysAgo(379)), isoDay(daysAgo(365))),
@@ -113,11 +108,11 @@ export function estonianPensionFunds(): Promise<FundEntry[]> {
   }, 2 * 24 * 3600);
 }
 
-async function navHistory(inst: Instrument, years: number): Promise<Candle[]> {
-  const [pillar, id] = inst.providerId.split(':') as [Pillar, string];
-  if (!PILLARS[pillar] || !/^\d+$/.test(id)) throw new UpstreamError(`Unknown pension fund ${inst.symbol}`);
+async function navHistory(instrument: Instrument, years: number): Promise<Candle[]> {
+  const [pillar, id] = instrument.providerId.split(':') as [Pillar, string];
+  if (!PILLARS[pillar] || !/^\d+$/.test(id)) throw new UpstreamError(`Unknown pension fund ${instrument.symbol}`);
   const rows = await navRows(pillar, [id], isoDay(daysAgo(Math.round(years * 365.25))));
-  return rows.map((r) => ({ t: Date.parse(r.day), o: r.nav, h: r.nav, l: r.nav, c: r.nav, v: null }));
+  return rows.map((row) => ({ t: Date.parse(row.day), o: row.nav, h: row.nav, l: row.nav, c: row.nav, v: null }));
 }
 
 export const pensionikeskus = fundProvider(estonianPensionFunds, navHistory);

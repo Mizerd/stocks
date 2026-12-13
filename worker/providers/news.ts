@@ -4,7 +4,6 @@ import { cachedText } from '../http';
 const text = (xml: string, tag: string) =>
   xml.match(new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`))?.[1].trim() ?? '';
 
-// Nasdaq Baltic's public RSS feed of issuer announcements.
 export function parseNewsFeed(xml: string): NewsItem[] {
   const items: NewsItem[] = [];
   for (const item of xml.match(/<item>[\s\S]*?<\/item>/g) ?? []) {
