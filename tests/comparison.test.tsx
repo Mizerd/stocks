@@ -34,6 +34,16 @@ describe('comparison price returns', () => {
     expect(series[0].values).toEqual([null, null]);
   });
 
+  it('skips invalid observations and does not invent a return for a series with no trades in the overlap', () => {
+    const { times, series } = calculateComparison([
+      history([[1, 100], [2, NaN], [3, 125], [4, 0]]),
+      history([[1, 20], [5, 40]]),
+    ]);
+    expect(times).toEqual([1, 3]);
+    expect(series[0].total).toBe(25);
+    expect(series[1].total).toBeNull();
+  });
+
   it('reports no return when the histories overlap by one day or less', () => {
     for (const start of [2, 3]) {
       const result = calculateComparison([history([[1, 10], [2, 20]]), history([[start, 10], [4, 20]])]);

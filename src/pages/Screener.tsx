@@ -83,7 +83,10 @@ export function Screener() {
   const summaries = useSummaries([...new Set([...ALWAYS_LOADED, ...state.picks, ...visibleStocks.map((stock) => stock.symbol)])]);
   const stocks = quotedStocks.map((stock) => withHistory(stock, summaries.get(stock.symbol)));
   const filteredStocks = sortStocks(filterStocks(stocks, state, fx), sortOptions);
-  const selectedStocks = state.picks.flatMap((symbol) => stocks.find((stock) => stock.symbol === symbol) ?? []);
+  const selectedStocks = state.picks.flatMap((symbol) =>
+    stocks.find((stock) => stock.symbol === symbol) ?? summaries.get(symbol) ?? [],
+  );
+  const missingSymbols = state.picks.filter((symbol) => !selectedStocks.some((stock) => stock.symbol === symbol));
   const needsHistory = state.peMax < PE_NO_LIMIT || state.dyMin > 0 || HISTORY_KEYS.includes(state.sort);
 
   const resultCount = showFunds ? foundFunds.length : filteredStocks.length;
@@ -200,6 +203,11 @@ export function Screener() {
           </section>
 
           <section className="cols" id="comparison" tabIndex={-1} aria-label={t('screener.cmp')}>
+            {missingSymbols.length > 0 && (
+              <p role="status" className="pnl-note" style={{ flexBasis: '100%' }}>
+                {t('screener.missingQuotes', { symbols: missingSymbols.join(', ') })}
+              </p>
+            )}
             <Compare
               selectedStocks={selectedStocks}
               fx={fx}

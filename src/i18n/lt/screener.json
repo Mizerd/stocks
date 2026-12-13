@@ -65,7 +65,10 @@
   "viewChart": "Rodyti grafiką ({count})",
   "cmp": "Palyginimas",
   "cmpNote": "Grąža procentais nuo laikotarpio pradžios",
-  "comparisonDates": "Kainos grąža nuo {start} iki {end}",
+  "comparisonDates": "Grąža pagal uždarymo kainas, {start} – {end}",
+  "comparisonWeeks": "Grąža pagal savaitės uždarymo kainas. Savaičių pradžios datos nuo {start} iki {end}",
+  "quoteMethod": "Rezultatų lentelėje metų grąža skaičiuojama pagal naujausią kainą už visus metus.",
+  "missingQuotes": "Nėra šių akcijų kainų duomenų – {symbols}.",
   "ranges": [
     "1 mėn.",
     "6 mėn.",

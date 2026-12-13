@@ -1,4 +1,3 @@
-import { shortSymbol } from '../../../shared/catalog';
 import type { FxRates, StockSummary } from '../../../shared/types';
 import { LINE_SWATCHES, ReturnChart } from '../ReturnChart';
 import { Loading, Notice, PanelTitle, Seg } from '../ui';
@@ -29,10 +28,12 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
   const rangeName = rangeNames[COMPARE_RANGES.indexOf(range)];
 
   const lines = symbols.map((symbol, index) => ({
-    symbol, label: shortSymbol(symbol), ...series[index],
+    symbol, label: symbol, ...series[index],
   }));
   const period = times.length
-    ? t('screener.comparisonDates', { start: format.date(times[0], 'UTC'), end: format.date(times[times.length - 1], 'UTC') })
+    ? t(range === '5Y' ? 'screener.comparisonWeeks' : 'screener.comparisonDates', {
+        start: format.date(times[0], 'UTC'), end: format.date(times[times.length - 1], 'UTC'),
+      })
     : t('screener.cmpNote');
   const summary = lines.map((line) => `${line.label} ${format.pct(line.total, 1)}`).join(', ');
 
@@ -63,6 +64,7 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
           <div>
             <PanelTitle>{t('screener.cmp')}</PanelTitle>
             <p className="pnl-note">{period}</p>
+            {range === '1Y' && times.length > 0 && <p className="pnl-note">{t('screener.quoteMethod')}</p>}
           </div>
           <Seg
             label={t('common.rgLabel')}

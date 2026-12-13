@@ -1,4 +1,3 @@
-import { shortSymbol } from '../../../shared/catalog';
 import { EXCHANGES } from '../../../shared/exchanges';
 import type { FxRates, StockSummary } from '../../../shared/types';
 import { useT } from '../../i18n';
@@ -59,7 +58,7 @@ export function SideBySide({ selectedStocks, fx, totals, period }: SideBySidePro
           <div className="num" style={{ display: 'grid', gridTemplateColumns: columns, gap: 8, padding: '8px 0', borderBottom: '1px solid var(--hair)', fontWeight: 600 }}>
             <span className="sbs-k" />
             {selectedStocks.map((stock) => (
-              <span key={stock.symbol} style={{ textAlign: 'right' }}>{shortSymbol(stock.symbol)}</span>
+              <span key={stock.symbol} style={{ textAlign: 'right' }}>{stock.symbol}</span>
             ))}
           </div>
           {rows.map((cells, i) => (

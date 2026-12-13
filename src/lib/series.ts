@@ -31,9 +31,10 @@ function alignVisibleCloses(series: Candle[][], end = Infinity) {
 export function calculateComparison(histories: (History | undefined)[]) {
   const visible = histories.map((history) => {
     if (!history) return [];
-    const candles = history.candles.slice(history.warmup);
-    if (candles.length < 2 || candles.some(({ c, t }) => !Number.isFinite(t) || !Number.isFinite(c) || c <= 0)) return [];
-    return candles;
+    const candles = history.candles.slice(history.warmup).filter((candle) =>
+      Number.isFinite(candle.t) && Number.isFinite(candle.c) && candle.c > 0,
+    );
+    return candles.length >= 2 ? candles : [];
   });
 
   // Stop at the earliest final close. Extending a stale series would imply a flat return.
