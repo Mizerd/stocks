@@ -28,7 +28,6 @@ const prefetcher = createPrefetcher((symbol) => Promise.all([loadStock(), prefet
 
 const saveData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
-// Props for a link to a stock page.
 export function prefetchProps(symbol: string) {
   return {
     onPointerEnter: () => saveData() || prefetcher.rest(symbol),
