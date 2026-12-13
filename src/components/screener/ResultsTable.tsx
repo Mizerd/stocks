@@ -22,7 +22,7 @@ interface ResultsTableProps {
 
 export function ResultsTable({ stocks, sort, desc, picks, onSort, onTogglePick }: ResultsTableProps) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const heads = list('screener.heads');
   const now = new Date();
 
@@ -65,18 +65,17 @@ export function ResultsTable({ stocks, sort, desc, picks, onSort, onTogglePick }
                 {stock.sector && t(`screener.sec.${stock.sector}`)}
               </span>
               <span className="num r c-price">
-                {f.price(stock.price)} <span className="cur">{stock.currency}</span>
+                {format.price(stock.price)} <span className="cur">{stock.currency}</span>
               </span>
               <span className="r c-chg"><Badge value={dayMove(stock, now)} /></span>
-              {/* Small labels name the figures on phones, where the header row is a row of sort buttons. */}
               <span className="num c-cap" style={figure}>
                 <span className="rt-k">{heads[5]}</span>
-                {f.big(stock.marketCap)}
+                {format.big(stock.marketCap)}
                 {stock.marketCap !== null && <span className="cur"> {stock.currency}</span>}
               </span>
-              <span className="num c-pe" style={figure}><span className="rt-k">{heads[6]}</span>{f.num(stock.pe, 1)}</span>
-              <span className="num c-dy" style={figure}><span className="rt-k">{heads[7]}</span>{f.plainPct(stock.dividendYield)}</span>
-              <span className={`num c-1y ${direction(stock.return1Y)}`} style={figure}><span className="rt-k">{heads[8]}</span>{f.pct(stock.return1Y, 1)}</span>
+              <span className="num c-pe" style={figure}><span className="rt-k">{heads[6]}</span>{format.num(stock.pe, 1)}</span>
+              <span className="num c-dy" style={figure}><span className="rt-k">{heads[7]}</span>{format.plainPct(stock.dividendYield)}</span>
+              <span className={`num c-1y ${direction(stock.return1Y)}`} style={figure}><span className="rt-k">{heads[8]}</span>{format.pct(stock.return1Y, 1)}</span>
             </div>
           );
         })}

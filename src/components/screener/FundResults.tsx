@@ -19,10 +19,9 @@ interface Props {
   onSort(key: FundSortKey): void;
 }
 
-// The screener's fund list: NAV, the last day's change, the 1-year return, fees and risk class.
 export function FundResults({ funds, sort, desc, onSort }: Props) {
   const { t } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const head = (key: FundSortKey) => t(`screener.fund.${HEADS[key]}`);
 
   return (
@@ -51,12 +50,12 @@ export function FundResults({ funds, sort, desc, onSort }: Props) {
               {fund.category && t(`screener.fund.cat.${fund.category}`)}
             </span>
             <span className="num r c-price">
-              {f.price(fund.price)} <span className="cur">{fund.currency}</span>
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--ink3)', fontWeight: 400 }}>{f.dateShort(`${fund.navDate}T12:00:00Z`, 'UTC')}</span>
+              {format.price(fund.price)} <span className="cur">{fund.currency}</span>
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--ink3)', fontWeight: 400 }}>{format.dateShort(`${fund.navDate}T12:00:00Z`, 'UTC')}</span>
             </span>
             <span className="r c-chg"><Badge value={fund.changePct} /></span>
-            <span className={`num c-1y ${direction(fund.return1Y)}`} style={figure}><span className="rt-k">{head('ret')}</span>{f.pct(fund.return1Y, 1)}</span>
-            <span className="num c-fee" style={figure}><span className="rt-k">{head('fee')}</span>{f.plainPct(fund.ongoingCharge)}</span>
+            <span className={`num c-1y ${direction(fund.return1Y)}`} style={figure}><span className="rt-k">{head('ret')}</span>{format.pct(fund.return1Y, 1)}</span>
+            <span className="num c-fee" style={figure}><span className="rt-k">{head('fee')}</span>{format.plainPct(fund.ongoingCharge)}</span>
             <span className="num c-risk" style={figure}><span className="rt-k">{head('risk')}</span>{fund.risk === null ? DASH : `${fund.risk}/7`}</span>
           </div>
         ))}

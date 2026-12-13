@@ -21,7 +21,7 @@ interface CompareProps {
 
 export function Compare({ selectedStocks, fx, range, onRange, onRemove }: CompareProps) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const symbols = selectedStocks.map((stock) => stock.symbol);
   const histories = useHistories(symbols, range);
   const { times, series } = calculateComparison(histories.data ?? symbols.map(() => undefined));
@@ -32,13 +32,28 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
     symbol, label: shortSymbol(symbol), ...series[index],
   }));
   const period = times.length
-    ? t('screener.comparisonDates', { start: f.date(times[0], 'UTC'), end: f.date(times[times.length - 1], 'UTC') })
+    ? t('screener.comparisonDates', { start: format.date(times[0], 'UTC'), end: format.date(times[times.length - 1], 'UTC') })
     : t('screener.cmpNote');
-  const summary = lines.map((line) => `${line.label} ${f.pct(line.total, 1)}`).join(', ');
+  const summary = lines.map((line) => `${line.label} ${format.pct(line.total, 1)}`).join(', ');
 
   function formatX(time: number) {
-    if (range === '1M') return f.dateShort(time, 'UTC');
-    return f.month(time, range === '5Y');
+    if (range === '1M') return format.dateShort(time, 'UTC');
+    return format.month(time, range === '5Y');
+  }
+
+  function renderChart() {
+    if (!selectedStocks.length) return <Notice height={CHART_HEIGHT}>{t('screener.cmpEmpty')}</Notice>;
+    if (histories.loading) return <Loading height={CHART_HEIGHT} />;
+    if (!times.length) return <Notice height={CHART_HEIGHT}>{t('common.unavailable')}</Notice>;
+    return (
+      <ReturnChart
+        times={times}
+        series={lines}
+        ariaLabel={`${t('screener.chart')}, ${rangeName}: ${summary}`}
+        formatX={formatX}
+        xLabels={range === '5Y' ? 4 : 6}
+      />
+    );
   }
 
   return (
@@ -47,9 +62,7 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
         <div className="pnl-head">
           <div>
             <PanelTitle>{t('screener.cmp')}</PanelTitle>
-            <p className="pnl-note">
-              {period}
-            </p>
+            <p className="pnl-note">{period}</p>
           </div>
           <Seg
             label={t('common.rgLabel')}
@@ -67,7 +80,7 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
             >
               <span aria-hidden="true" style={{ width: 20, borderTop: LINE_SWATCHES[i] }} />
               <span className="num" style={{ fontWeight: 600 }}>{line.label}</span>
-              <span className={`num ${direction(line.total)}`}>{f.pct(line.total, 1)}</span>
+              <span className={`num ${direction(line.total)}`}>{format.pct(line.total, 1)}</span>
               <button
                 aria-label={`${t('screener.rmL')}: ${line.label}`}
                 className="rm"
@@ -81,23 +94,7 @@ export function Compare({ selectedStocks, fx, range, onRange, onRemove }: Compar
           ))}
         </div>
 
-        <div style={{ marginTop: 14 }}>
-          {selectedStocks.length === 0 ? (
-            <Notice height={CHART_HEIGHT}>{t('screener.cmpEmpty')}</Notice>
-          ) : histories.loading ? (
-            <Loading height={CHART_HEIGHT} />
-          ) : times.length === 0 ? (
-            <Notice height={CHART_HEIGHT}>{t('common.unavailable')}</Notice>
-          ) : (
-            <ReturnChart
-              times={times}
-              series={lines}
-              ariaLabel={`${t('screener.chart')}, ${rangeName}: ${summary}`}
-              formatX={formatX}
-              xLabels={range === '5Y' ? 4 : 6}
-            />
-          )}
-        </div>
+        <div style={{ marginTop: 14 }}>{renderChart()}</div>
       </div>
       {selectedStocks.length > 0 && (
         <SideBySide selectedStocks={selectedStocks} fx={fx} totals={lines.map((line) => line.total)} period={period} />

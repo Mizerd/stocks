@@ -19,8 +19,6 @@ import {
 import { usePageTitle } from '../lib/usePageTitle';
 import { marketName, useMarket } from '../lib/universe';
 
-// In the order of the "pre" names in screener.json. Limits follow what the data sources publish:
-// P/E exists for US stocks only, dividend yields for Nasdaq-listed ones only.
 const PRESETS: Partial<FilterValues>[] = [
   { dyMin: 0.25 },
   { regions: ['EU'] },
@@ -29,10 +27,10 @@ const PRESETS: Partial<FilterValues>[] = [
 ];
 
 const TEXT_SORTS: SortKey[] = ['symbol', 'name', 'sector'];
-const PAGE = 50;
+const PAGE_SIZE = 50;
 // P/E and dividend yield exist for US stocks only and need each stock's own figures, so the
 // catalogue's US stocks are always loaded; the rest load as their rows come into view.
-const ALWAYS_LOADED = STOCKS.filter((s) => s.provider === 'nasdaq').map((s) => s.symbol);
+const ALWAYS_LOADED = STOCKS.filter((stock) => stock.provider === 'nasdaq').map((stock) => stock.symbol);
 const HISTORY_KEYS: SortKey[] = ['pe', 'dy', 'ret'];
 
 export function Screener() {
@@ -40,10 +38,10 @@ export function Screener() {
   usePageTitle(t('screener.title'));
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState(() => parseState(params));
-  const [shown, setShown] = useState(PAGE);
-  const { stocks: quoted, failed, loading, error } = useMarket();
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const { stocks: quotedStocks, failed, loading, error } = useMarket();
   const fx = useFx().data;
-  const f = useFormat();
+  const format = useFormat();
 
   // The URL follows the state rather than being the state: router updates are deferred,
   // which would drop keystrokes in the search field.
@@ -52,38 +50,73 @@ export function Screener() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  const update = (patch: Partial<ScreenerState>) => {
+  const updateScreener = (patch: Partial<ScreenerState>) => {
     setState((old) => ({ ...old, ...patch }));
-    if (!('picks' in patch) && !('range' in patch)) setShown(PAGE);
+    if (!('picks' in patch) && !('range' in patch)) setVisibleCount(PAGE_SIZE);
   };
-  const clear = () => update(NO_FILTERS);
+  const clearFilters = () => updateScreener(NO_FILTERS);
 
-  // A new column starts A to Z for text and largest first for numbers; the same column flips.
   const sortBy = (key: SortKey) =>
-    update({ sort: key, desc: key === state.sort ? !state.desc : !TEXT_SORTS.includes(key) });
+    updateScreener({ sort: key, desc: key === state.sort ? !state.desc : !TEXT_SORTS.includes(key) });
 
-  const togglePick = (symbol: string) =>
-    update({ picks: state.picks.includes(symbol) ? state.picks.filter((s) => s !== symbol) : [...state.picks, symbol] });
+  function toggleSelection(symbol: string) {
+    if (state.picks.includes(symbol)) {
+      updateScreener({ picks: state.picks.filter((selected) => selected !== symbol) });
+    } else if (state.picks.length < MAX_PICKS) {
+      updateScreener({ picks: [...state.picks, symbol] });
+    }
+  }
 
-  // Funds: a list of their own, switched to above the results.
   const funds = useFunds();
   const allFunds = funds.funds ?? [];
   const foundFunds = sortFunds(filterFunds(allFunds, state.query, state), state.fsort, state.fdesc, lang);
   const showFunds = state.type === 'funds';
   const sortFundsBy = (key: FundSortKey) =>
-    update({ fsort: key, fdesc: key === state.fsort ? !state.fdesc : key !== 'name' && key !== 'type' });
+    updateScreener({ fsort: key, fdesc: key === state.fsort ? !state.fdesc : key !== 'name' && key !== 'type' });
+  const clearFundFilters = () => updateScreener({ ...NO_FUND_FILTERS, query: '' });
   const typeNames = list('screener.fund.types');
 
   const sortOptions = { sort: state.sort, desc: state.desc, fx, sectorName: (sector: Sector) => t(`screener.sec.${sector}`), locale: lang };
-  // The rows on screen are found from the bulk quotes first, then enriched with the figures that need history.
   // A yield filter can only keep Nasdaq-listed shares, so their figures are the ones loaded first.
-  const candidates = state.dyMin > 0 ? quoted.filter((s) => s.exchange === 'XNAS') : quoted;
-  const visible = sortStocks(filterStocks(candidates, { ...state, peMax: PE_NO_LIMIT, dyMin: 0 }, fx), sortOptions).slice(0, shown);
-  const histories = useSummaries([...new Set([...ALWAYS_LOADED, ...state.picks, ...visible.map((s) => s.symbol)])]);
-  const stocks = quoted.map((s) => withHistory(s, histories.get(s.symbol)));
-  const found = sortStocks(filterStocks(stocks, state, fx), sortOptions);
-  const selectedStocks = state.picks.flatMap((symbol) => stocks.find((s) => s.symbol === symbol) ?? []);
+  const candidates = state.dyMin > 0 ? quotedStocks.filter((stock) => stock.exchange === 'XNAS') : quotedStocks;
+  const visibleStocks = sortStocks(filterStocks(candidates, { ...state, peMax: PE_NO_LIMIT, dyMin: 0 }, fx), sortOptions).slice(0, visibleCount);
+  const summaries = useSummaries([...new Set([...ALWAYS_LOADED, ...state.picks, ...visibleStocks.map((stock) => stock.symbol)])]);
+  const stocks = quotedStocks.map((stock) => withHistory(stock, summaries.get(stock.symbol)));
+  const filteredStocks = sortStocks(filterStocks(stocks, state, fx), sortOptions);
+  const selectedStocks = state.picks.flatMap((symbol) => stocks.find((stock) => stock.symbol === symbol) ?? []);
   const needsHistory = state.peMax < PE_NO_LIMIT || state.dyMin > 0 || HISTORY_KEYS.includes(state.sort);
+
+  const resultCount = showFunds ? foundFunds.length : filteredStocks.length;
+  const searchLabel = t(showFunds ? 'screener.fund.find' : 'screener.find');
+  const resultsHeader = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 20px' }}>
+      <PanelTitle>{t('screener.results')}</PanelTitle>
+      <input
+        className="fld"
+        type="search"
+        placeholder={searchLabel}
+        aria-label={searchLabel}
+        value={state.query}
+        onChange={(event) => updateScreener({ query: event.target.value })}
+        style={{ flex: '1 1 220px', maxWidth: 320, minWidth: 0 }}
+      />
+      <span role="status" style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink2)' }}>
+        {t(showFunds ? 'screener.fund.found' : 'screener.found', {
+          n: format.num(resultCount, 0), total: format.num(showFunds ? allFunds.length : stocks.length, 0),
+          picked: state.picks.length, max: MAX_PICKS,
+        })}
+      </span>
+    </div>
+  );
+  const resultsFooter = (
+    <ResultsFooter
+      resultCount={resultCount}
+      visibleCount={visibleCount}
+      onShowMore={() => setVisibleCount(visibleCount + PAGE_SIZE)}
+      emptyTitle={t(showFunds ? 'screener.fund.emptyH' : 'screener.emptyH')}
+      onClear={showFunds ? clearFundFilters : clearFilters}
+    />
+  );
 
   return (
     <main className="wrap page">
@@ -94,18 +127,18 @@ export function Screener() {
             label={t('screener.fund.show')}
             options={SCREENER_TYPES.map((value, i) => ({ value, label: typeNames[i] }))}
             value={state.type}
-            onChange={(type) => update({ type, query: '' })}
+            onChange={(type) => updateScreener({ type, query: '' })}
           />
         </div>
         {showFunds ? (
-          <p className="ser lead">{t('screener.fund.lead', { n: f.num(allFunds.length, 0) })}</p>
+          <p className="ser lead">{t('screener.fund.lead', { n: format.num(allFunds.length, 0) })}</p>
         ) : (
           <>
-            <p className="ser lead">{t('screener.lead', { n: f.num(quoted.length || STOCKS.length, 0) })}</p>
+            <p className="ser lead">{t('screener.lead', { n: format.num(quotedStocks.length || STOCKS.length, 0) })}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 18 }}>
               <span className="lbl" style={{ flexBasis: '100%' }}>{t('screener.presets')}</span>
               {list('screener.pre').map((name, i) => (
-                <button key={name} className="chip" onClick={() => update({ ...NO_FILTERS, ...PRESETS[i] })}>{name}</button>
+                <button key={name} className="chip" onClick={() => updateScreener({ ...NO_FILTERS, ...PRESETS[i] })}>{name}</button>
               ))}
             </div>
           </>
@@ -120,101 +153,49 @@ export function Screener() {
             <FundFilterPanel
               filters={state}
               companies={fundCompanies(allFunds)}
-              onChange={update}
-              onClear={() => update({ ...NO_FUND_FILTERS, query: '' })}
+              onChange={updateScreener}
+              onClear={clearFundFilters}
             />
             <div className="pnl">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 20px' }}>
-                <PanelTitle>{t('screener.results')}</PanelTitle>
-                <input
-                  className="fld"
-                  type="search"
-                  placeholder={t('screener.fund.find')}
-                  aria-label={t('screener.fund.find')}
-                  value={state.query}
-                  onChange={(e) => update({ query: e.target.value })}
-                  style={{ flex: '1 1 220px', maxWidth: 320, minWidth: 0 }}
-                />
-                <span role="status" style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink2)' }}>
-                  {t('screener.fund.found', { n: f.num(foundFunds.length, 0), total: f.num(allFunds.length, 0) })}
-                </span>
-              </div>
+              {resultsHeader}
               {funds.failed.length > 0 && (
                 <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>
                   {t('screener.fund.partial', { list: funds.failed.map((id) => t(`stock.fund.src.${id}`)).join('; ') })}
                 </p>
               )}
-              <FundResults funds={foundFunds.slice(0, shown)} sort={state.fsort} desc={state.fdesc} onSort={sortFundsBy} />
-              {foundFunds.length > shown && (
-                <p style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', margin: '14px 0 0' }}>
-                  <button className="btn" onClick={() => setShown(shown + PAGE)}>{t('screener.more', { n: Math.min(PAGE, foundFunds.length - shown) })}</button>
-                  <span style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{t('screener.shown', { n: f.num(shown, 0), total: f.num(foundFunds.length, 0) })}</span>
-                </p>
-              )}
-              {foundFunds.length === 0 && (
-                <div className="note" style={{ minHeight: 220 }}>
-                  <p className="ser note-text">{t('screener.fund.emptyH')}</p>
-                  <p style={{ fontSize: 12.5 }}>{t('screener.emptyP')}</p>
-                  <button className="btn" onClick={() => update({ ...NO_FUND_FILTERS, query: '' })}>{t('screener.clear')}</button>
-                </div>
-              )}
+              <FundResults funds={foundFunds.slice(0, visibleCount)} sort={state.fsort} desc={state.fdesc} onSort={sortFundsBy} />
+              {resultsFooter}
             </div>
           </section>
         )
-      ) : loading || quoted.length === 0 ? (
+      ) : loading || quotedStocks.length === 0 ? (
         <div className="pnl">{loading || !error ? <Loading height={320} /> : <ErrorNotice height={320} />}</div>
       ) : (
         <>
           <section className="scr">
-            <Filters filters={state} onChange={update} onClear={clear} />
+            <Filters filters={state} onChange={updateScreener} onClear={clearFilters} />
 
             <div className="pnl">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 20px' }}>
-                <PanelTitle>{t('screener.results')}</PanelTitle>
-                <input
-                  className="fld"
-                  type="search"
-                  placeholder={t('screener.find')}
-                  aria-label={t('screener.find')}
-                  value={state.query}
-                  onChange={(e) => update({ query: e.target.value })}
-                  style={{ flex: '1 1 220px', maxWidth: 320, minWidth: 0 }}
-                />
-                <span role="status" style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink2)' }}>
-                  {t('screener.found', { n: f.num(found.length, 0), total: f.num(stocks.length, 0), picked: state.picks.length, max: MAX_PICKS })}
-                </span>
-              </div>
+              {resultsHeader}
               {failed.length > 0 && (
                 <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>
                   {t('common.partial', { list: failed.map(marketName).join('; ') })}
                 </p>
               )}
               {needsHistory && (
-                <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>{t('screener.histNote', { n: f.num(histories.size, 0) })}</p>
+                <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>{t('screener.histNote', { n: format.num(summaries.size, 0) })}</p>
               )}
 
-              <ComparisonSelection symbols={state.picks} onRemove={togglePick} onClear={() => update({ picks: [] })} />
+              <ComparisonSelection symbols={state.picks} onRemove={toggleSelection} onClear={() => updateScreener({ picks: [] })} />
               <ResultsTable
-                stocks={found.slice(0, shown)}
+                stocks={filteredStocks.slice(0, visibleCount)}
                 sort={state.sort}
                 desc={state.desc}
                 picks={state.picks}
                 onSort={sortBy}
-                onTogglePick={togglePick}
+                onTogglePick={toggleSelection}
               />
-              {found.length > shown && (
-                <p style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', margin: '14px 0 0' }}>
-                  <button className="btn" onClick={() => setShown(shown + PAGE)}>{t('screener.more', { n: Math.min(PAGE, found.length - shown) })}</button>
-                  <span style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{t('screener.shown', { n: f.num(shown, 0), total: f.num(found.length, 0) })}</span>
-                </p>
-              )}
-              {found.length === 0 && !loading && (
-                <div className="note" style={{ minHeight: 220 }}>
-                  <p className="ser note-text">{t('screener.emptyH')}</p>
-                  <p style={{ fontSize: 12.5 }}>{t('screener.emptyP')}</p>
-                  <button className="btn" onClick={clear}>{t('screener.clear')}</button>
-                </div>
-              )}
+              {resultsFooter}
             </div>
           </section>
 
@@ -223,12 +204,43 @@ export function Screener() {
               selectedStocks={selectedStocks}
               fx={fx}
               range={state.range}
-              onRange={(range) => update({ range })}
-              onRemove={togglePick}
+              onRange={(range) => updateScreener({ range })}
+              onRemove={toggleSelection}
             />
           </section>
         </>
       )}
     </main>
+  );
+}
+
+interface ResultsFooterProps {
+  resultCount: number;
+  visibleCount: number;
+  emptyTitle: string;
+  onClear(): void;
+  onShowMore(): void;
+}
+
+function ResultsFooter({ resultCount, visibleCount, emptyTitle, onClear, onShowMore }: ResultsFooterProps) {
+  const { t } = useT();
+  const format = useFormat();
+  if (resultCount === 0) {
+    return (
+      <div className="note" style={{ minHeight: 220 }}>
+        <p className="ser note-text">{emptyTitle}</p>
+        <p style={{ fontSize: 12.5 }}>{t('screener.emptyP')}</p>
+        <button className="btn" onClick={onClear}>{t('screener.clear')}</button>
+      </div>
+    );
+  }
+  if (resultCount <= visibleCount) return null;
+  return (
+    <p style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', margin: '14px 0 0' }}>
+      <button className="btn" onClick={onShowMore}>{t('screener.more', { n: Math.min(PAGE_SIZE, resultCount - visibleCount) })}</button>
+      <span style={{ fontSize: 12.5, color: 'var(--ink2)' }}>
+        {t('screener.shown', { n: format.num(visibleCount, 0), total: format.num(resultCount, 0) })}
+      </span>
+    </p>
   );
 }

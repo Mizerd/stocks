@@ -15,7 +15,7 @@ interface ChipGroupProps<T extends string> {
 
 function ChipGroup<T extends string>({ label, options, selected, nameOf, onChange }: ChipGroupProps<T>) {
   const toggle = (option: T) =>
-    onChange(selected.includes(option) ? selected.filter((s) => s !== option) : [...selected, option]);
+    onChange(selected.includes(option) ? selected.filter((value) => value !== option) : [...selected, option]);
 
   return (
     <div role="group" aria-label={label}>
@@ -60,7 +60,7 @@ function Slider({ label, readout, min, max, step, value, onChange }: SliderProps
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>
   );
@@ -72,10 +72,8 @@ interface FiltersProps {
   onClear(): void;
 }
 
-// The filter panel's frame: title, clear, and on phones a toggle that folds the body away.
 function FilterPanel({ onClear, children }: { onClear(): void; children: ReactNode }) {
   const { t } = useT();
-  // Below the sidebar breakpoint the filters fold away above the results; CSS ignores this when there is room.
   const [open, setOpen] = useState(false);
 
   return (
@@ -98,7 +96,7 @@ function FilterPanel({ onClear, children }: { onClear(): void; children: ReactNo
 
 export function Filters({ filters, onChange, onClear }: FiltersProps) {
   const { t, list } = useT();
-  const f = useFormat();
+  const format = useFormat();
   const directionNames = list('screener.dirs');
 
   return (
@@ -119,7 +117,7 @@ export function Filters({ filters, onChange, onClear }: FiltersProps) {
       />
       <Slider
         label={t('screener.fCap')}
-        readout={filters.capMin === 0 ? t('screener.any') : `≥ ${f.big(filters.capMin * 1e9)} EUR`}
+        readout={filters.capMin === 0 ? t('screener.any') : `≥ ${format.big(filters.capMin * 1e9)} EUR`}
         min={0}
         max={CAP_MAX}
         step={50}
@@ -128,7 +126,7 @@ export function Filters({ filters, onChange, onClear }: FiltersProps) {
       />
       <Slider
         label={t('screener.fPe')}
-        readout={filters.peMax >= PE_NO_LIMIT ? t('screener.noLimit') : `≤ ${f.num(filters.peMax, 0)}`}
+        readout={filters.peMax >= PE_NO_LIMIT ? t('screener.noLimit') : `≤ ${format.num(filters.peMax, 0)}`}
         min={PE_MIN}
         max={PE_NO_LIMIT}
         step={1}
@@ -137,7 +135,7 @@ export function Filters({ filters, onChange, onClear }: FiltersProps) {
       />
       <Slider
         label={t('screener.fDy')}
-        readout={filters.dyMin === 0 ? t('screener.any') : `≥ ${f.plainPct(filters.dyMin)}`}
+        readout={filters.dyMin === 0 ? t('screener.any') : `≥ ${format.plainPct(filters.dyMin)}`}
         min={0}
         max={DY_MAX}
         step={0.25}
