@@ -73,6 +73,15 @@ describe('comparison selection', () => {
     expect(toSearchParams({ ...state, picks: [] }).toString()).toBe('q=apple');
   });
 
+  it('links to the graph with the current count only when stocks are selected', () => {
+    const selection = (symbols: string[]) => renderToStaticMarkup(
+      <ComparisonSelection symbols={symbols} onRemove={vi.fn()} onClear={vi.fn()} />,
+    );
+    expect(selection([])).toBe('');
+    expect(selection(['AAPL', 'MSFT'])).toContain('href="#comparison">View chart (2)');
+    expect(selection(['MSFT'])).toContain('View chart (1)');
+  });
+
   it('shows every selected symbol and a separate clear action', () => {
     const markup = renderToStaticMarkup(
       <ComparisonSelection symbols={['AAPL', 'IGN1L.VS']} onRemove={vi.fn()} onClear={vi.fn()} />,

@@ -18,6 +18,7 @@ export function ComparisonSelection({ symbols, onRemove, onClear }: ComparisonSe
         </button>
       ))}
       <button className="link" onClick={onClear}>{t('screener.clearComparison')}</button>
+      <a className="btn pri" href="#comparison">{t('screener.viewChart', { count: symbols.length })}</a>
     </div>
   );
 }

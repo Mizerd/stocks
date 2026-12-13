@@ -218,7 +218,7 @@ export function Screener() {
             </div>
           </section>
 
-          <section className="cols">
+          <section className="cols" id="comparison" tabIndex={-1} aria-label={t('screener.cmp')}>
             <Compare
               selectedStocks={selectedStocks}
               fx={fx}
