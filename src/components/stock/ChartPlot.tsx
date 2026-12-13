@@ -1,5 +1,5 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import { memo, useId, useMemo, useRef } from 'react';
+import { usePlotWidth } from '../../lib/usePlotWidth';
 import { EXCHANGES, US_PREMARKET_OPEN, zonedTime } from '../../../shared/exchanges';
 import type { Candle, ExchangeId, History } from '../../../shared/types';
 import { useT } from '../../i18n';
@@ -56,19 +56,6 @@ function timeWindow(history: History, exchangeId: ExchangeId): { start: number; 
 
 const rsiY = (value: number) => RSI_PAD + ((RSI_H - 2 * RSI_PAD) * (100 - value)) / 100;
 const rsiTop = (value: number) => `${(rsiY(value) / RSI_H) * 100}%`;
-
-function useWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    setWidth(element.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
-}
 
 // 1-minute candles and volume bars on a full session can be thinner than a couple of pixels;
 // those are drawn per 5 minutes instead. The line, hover and legend keep every minute.
@@ -266,7 +253,7 @@ export function ChartPlot({ history, exchange, type, shown, label, valueLabel }:
   const { lang } = useSettings();
   const format = useMemo(() => createFormat(lang), [lang]);
   const plot = useRef<HTMLDivElement>(null);
-  const plotWidth = useWidth(plot);
+  const plotWidth = usePlotWidth(plot);
 
   const spanMs = barSpan(history, exchange, plotWidth);
   const chart = useMemo(() => buildChart(history, exchange, type, shown, spanMs), [history, exchange, type, shown, spanMs]);

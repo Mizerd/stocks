@@ -1,4 +1,6 @@
-import { seriesPath, yOf } from '../lib/chart';
+import { useRef, type ReactNode } from 'react';
+import { usePlotWidth } from '../lib/usePlotWidth';
+import { runs, seriesPath, spread, yOf, type Scale } from '../lib/chart';
 import { useFormat } from '../lib/format';
 import { niceTicks } from '../lib/indicators';
 
@@ -28,34 +30,50 @@ interface ReturnChartProps {
   ariaLabel: string;
   formatX(time: number): string;
   xLabels?: number;
+  positions?: number[];
+  renderOverlay?(scale: Scale): ReactNode;
 }
 
-export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: ReturnChartProps) {
+function pricePath(values: (number | null)[], positions: number[], scale: Scale) {
+  const segments = runs(values, (index) => positions[index] * WIDTH, (value) => yOf(value, scale, HEIGHT));
+  return segments.map((points) => 'M' + points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')).join('');
+}
+
+export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6, positions, renderOverlay }: ReturnChartProps) {
+  const plot = useRef<HTMLDivElement>(null);
+  const width = usePlotWidth(plot);
   const format = useFormat();
 
   const values = series.flatMap((line) => line.values).filter((value) => value !== null);
   let min = Math.min(0, ...values);
   let max = Math.max(0, ...values);
-  if (max - min < 1) {
+  if (min === max || (!positions && max - min < 1)) {
     min = -5;
     max = 5;
   }
   const padding = (max - min) * 0.1;
   const scale = { min: min - padding, max: max + padding };
   const ticks = niceTicks(scale.min, scale.max, 5);
-  const decimals = ticks.length > 1 && ticks[1] - ticks[0] < 1 ? 1 : 0;
+  const tickStep = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const decimals = Math.min(4, Math.max(0, -Math.floor(Math.log10(tickStep) + 1e-8)));
   const gridPath = ticks.filter((value) => value !== 0).map((value) => `M0 ${yOf(value, scale, HEIGHT).toFixed(1)}H${WIDTH}`).join('');
 
   const last = times.length - 1;
-  const labelCount = Math.min(xLabels, times.length);
-  const labelIndexes = Array.from({ length: labelCount }, (_, i) => Math.round(((i + 0.5) / labelCount) * last));
+  const labelCount = Math.min(xLabels, times.length, Math.max(2, Math.floor(width / 68)));
+  const labelIndexes = spread(times.length, labelCount);
+  let previousLabel = -Infinity;
+  const labels = labelIndexes.filter((index) => {
+    const left = (positions?.[index] ?? index / last) * width;
+    if (left - previousLabel < 56) return false;
+    previousLabel = left;
+    return true;
+  });
 
   return (
-    <div>
-      <div style={{ display: 'flex', gap: AXIS_GAP }}>
+    <div className="return-chart">
+      <div className="return-plot" style={{ display: 'flex', gap: AXIS_GAP }}>
         <div
-          role="img"
-          aria-label={ariaLabel}
+          ref={plot}
           className="plot-rc"
           style={{ position: 'relative', flex: 1, minWidth: 0, borderBottom: '1px solid var(--ink3)' }}
         >
@@ -64,7 +82,8 @@ export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: 
             preserveAspectRatio="none"
             width="100%"
             height="100%"
-            aria-hidden="true"
+            role="img"
+            aria-label={ariaLabel}
             style={{ position: 'absolute', inset: 0, display: 'block' }}
           >
             <path d={gridPath} style={{ fill: 'none', stroke: 'var(--hair)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
@@ -76,11 +95,12 @@ export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: 
               <path
                 key={line.label}
                 className="sl"
-                d={seriesPath(line.values, scale, WIDTH, HEIGHT)}
+                d={positions ? pricePath(line.values, positions, scale) : seriesPath(line.values, scale, WIDTH, HEIGHT)}
                 style={{ strokeWidth: times.length > DENSE_POINTS ? 1.5 : 2, ...LINE_STYLES[i % LINE_STYLES.length] }}
               />
             ))}
           </svg>
+          {renderOverlay?.(scale)}
         </div>
         <div className="num plot-rc" style={{ position: 'relative', flex: 'none', width: AXIS_WIDTH, fontSize: 11, color: 'var(--ink3)' }}>
           {ticks.map((value) => (
@@ -97,10 +117,13 @@ export function ReturnChart({ times, series, ariaLabel, formatX, xLabels = 6 }: 
         className="num"
         style={{ position: 'relative', height: 20, margin: `6px ${AXIS_WIDTH + AXIS_GAP}px 0 0`, fontSize: 11, color: 'var(--ink3)' }}
       >
-        {labelIndexes.map((index) => (
+        {labels.map((index) => (
           <span
             key={index}
-            style={{ position: 'absolute', left: `${last > 0 ? (index / last) * 100 : 50}%`, transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
+            style={{
+              position: 'absolute', left: `${(positions?.[index] ?? index / last) * 100}%`,
+              transform: index === 0 ? undefined : 'translateX(-50%)', whiteSpace: 'nowrap',
+            }}
           >
             {formatX(times[index])}
           </span>

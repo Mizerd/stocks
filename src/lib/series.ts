@@ -3,11 +3,12 @@ import { returnsPct } from './indicators';
 
 export function alignCloses(histories: (History | undefined)[]) {
   const visible = histories.map((history) => history?.candles.slice(history.warmup) ?? []);
-  return alignVisibleCloses(visible);
+  const { times, aligned } = alignCandles(visible);
+  return { times, closes: aligned.map((candles) => candles.map((candle) => candle.c)) };
 }
 
 // Use the last known close on days when only some exchanges traded.
-function alignVisibleCloses(series: Candle[][], end = Infinity) {
+function alignCandles(series: Candle[][], end = Infinity) {
   const loaded = series.filter((candles) => candles.length > 0);
   const start = Math.max(...loaded.map((candles) => candles[0].t));
   const dates = new Set<number>();
@@ -17,15 +18,21 @@ function alignVisibleCloses(series: Candle[][], end = Infinity) {
     }
   }
   const times = [...dates].sort((a, b) => a - b);
-  const closes = series.map((candles) => {
+  const aligned = series.map((candles) => {
     if (!candles.length) return [];
     let index = 0;
     return times.map((time) => {
       while (index + 1 < candles.length && candles[index + 1].t <= time) index++;
-      return candles[index].c;
+      return candles[index];
     });
   });
-  return { times, closes };
+  return { times, aligned };
+}
+
+export interface ComparisonSeries {
+  points: Candle[];
+  values: (number | null)[];
+  total: number | null;
 }
 
 export function calculateComparison(histories: (History | undefined)[]) {
@@ -39,13 +46,21 @@ export function calculateComparison(histories: (History | undefined)[]) {
 
   // Stop at the earliest final close. Extending a stale series would imply a flat return.
   const end = Math.min(...visible.map((candles) => candles.at(-1)?.t ?? Infinity));
-  const { times, closes } = alignVisibleCloses(visible, end);
-  if (times.length < 2) return { times: [], series: histories.map(() => ({ values: [], total: null })) };
-
-  const series = closes.map((prices, index) => {
-    const hasLaterClose = visible[index].some(({ t }) => t > times[0] && t <= end);
-    const values = hasLaterClose ? returnsPct(prices) : times.map(() => null);
-    return { values, total: values.at(-1) ?? null };
+  const { times, aligned } = alignCandles(visible, end);
+  const series = aligned.map((points): ComparisonSeries => {
+    if (times.length < 2 || !points.length || points[points.length - 1].t <= times[0]) {
+      return { points: [], values: times.map(() => null), total: null };
+    }
+    const values = returnsPct(points.map((point) => point.c));
+    return { points, values, total: values[values.length - 1] };
   });
-  return { times, series };
+  return { times: times.length < 2 ? [] : times, series };
+}
+
+export function comparisonPositions(times: number[], intraday: boolean): number[] {
+  const last = times.length - 1;
+  if (last < 1) return [];
+  if (!intraday) return times.map((_, index) => index / last);
+  const duration = times[last] - times[0];
+  return times.map((time) => (time - times[0]) / duration);
 }

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Compare } from '../src/components/screener/Compare';
 import { useHistories } from '../src/lib/api';
-import { calculateComparison } from '../src/lib/series';
+import { calculateComparison, comparisonPositions } from '../src/lib/series';
 import { history, stock } from './stock';
 
 vi.mock('../src/settings', () => ({ useSettings: () => ({ lang: 'en' }) }));
@@ -14,13 +14,30 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
 }));
 
 describe('comparison price returns', () => {
+  it('keeps every intraday observation at its actual time and identifies carried prices', () => {
+    const { times, series } = calculateComparison([
+      history([[0, 100], [60, 110], [240, 125]]), history([[0, 80], [120, 90], [240, 100]]),
+    ]);
+    expect(comparisonPositions(times, true)).toEqual([0, 0.25, 0.5, 1]);
+    expect(series[0].points.map((point) => point.t)).toEqual([0, 60, 60, 240]);
+    expect(series[1].points.map((point) => point.c)).toEqual([80, 80, 90, 100]);
+    expect(series.map((line) => line.total)).toEqual([25, 25]);
+  });
+
+  it('round-trips the one-day range without changing the new comparison default', () => {
+    const state = parseState(new URLSearchParams('pick=AAPL,GOOGL&range=1D'));
+    expect(state.range).toBe('1D');
+    expect(parseState(toSearchParams(state))).toEqual(state);
+    expect(parseState(new URLSearchParams()).range).toBe('1Y');
+  });
+
   it('uses the overlap, excludes warm-up bars and carries closes across holidays only inside it', () => {
     const { times, series } = calculateComparison([
       history([[1, 10], [2, 20], [4, 25], [5, 50]]),
       history([[1, 30], [2, 40], [3, 50], [4, 30]], 1),
     ]);
     expect(times).toEqual([2, 3, 4]);
-    expect(series).toEqual([
+    expect(series).toMatchObject([
       { values: [0, 0, 25], total: 25 },
       { values: [0, 25, -25], total: -25 },
     ]);
@@ -52,6 +69,18 @@ describe('comparison price returns', () => {
     }
   });
 
+  it('offers hover inspection and an enlarge control on the comparison chart', () => {
+    vi.mocked(useHistories).mockReturnValue({
+      loading: false, error: undefined, data: [history([[1, 100], [2, 125]]), history([[1, 50], [2, 40]])],
+    });
+    const markup = renderToStaticMarkup(
+      <Compare selectedStocks={[stock({ symbol: 'AAPL' }), stock({ symbol: 'GOOGL' })]} range="1D" fx={undefined} onRange={vi.fn()} onRemove={vi.fn()} />,
+    );
+    expect(markup).toContain('class="sel-layer"');
+    expect(markup).toContain('aria-label="Enlarge comparison chart"');
+    expect(markup).toContain('>1D<');
+  });
+
   it('uses the chart endpoint for the legend and statistics, never the annual quote metric', () => {
     vi.mocked(useHistories).mockReturnValue({
       loading: false, error: undefined, data: [history([[1, 100], [2, 125]]), undefined],
@@ -60,8 +89,8 @@ describe('comparison price returns', () => {
     const markup = renderToStaticMarkup(
       <Compare selectedStocks={selectedStocks} range="1Y" fx={undefined} onRange={vi.fn()} onRemove={vi.fn()} />,
     );
-    expect(markup).toContain('AAPL +25.0%, MSFT —');
-    expect(markup.match(/>\+25\.0%<\/span>/g)).toHaveLength(2);
+    expect(markup).toContain('AAPL +25.00%, MSFT —');
+    expect(markup.match(/>\+25\.00%<\/span>/g)).toHaveLength(2);
     expect(markup).not.toMatch(/87\.0%|91\.0%/);
   });
 });

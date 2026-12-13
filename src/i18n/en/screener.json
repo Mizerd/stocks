@@ -69,12 +69,18 @@
   "comparisonWeeks": "Weekly closing price return, weeks starting {start} – {end}",
   "quoteMethod": "The results table uses the latest quote and a fixed one-year window.",
   "missingQuotes": "No quote available for {symbols}.",
+  "comparisonDay": "Intraday return from the first shared price · {date} · {start} – {end} local time",
+  "missingHistory": "No history for this period for {symbols}.",
+  "noIntraday": "No shared intraday prices are available. Try a longer period.",
   "ranges": [
+    "1D",
     "1M",
     "6M",
     "1Y",
     "5Y"
   ],
+  "expandChart": "Enlarge comparison chart",
+  "closeChart": "Close enlarged chart",
   "cmpEmpty": "Tick stocks in the table and they will appear here.",
   "rmL": "Remove from comparison",
   "chart": "Return comparison of the selected stocks",

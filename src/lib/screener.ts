@@ -8,7 +8,7 @@ import { normalizeSearchText } from './search';
 export const SECTORS: Sector[] = ['T', 'C', 'D', 'S', 'F', 'E', 'H', 'U', 'I', 'M'];
 export const REGIONS: Region[] = ['US', 'EU', 'BAL'];
 export const DIRECTIONS = ['all', 'up', 'down'] as const;
-export const COMPARE_RANGES = ['1M', '6M', '1Y', '5Y'] as const;
+export const COMPARE_RANGES = ['1D', '1M', '6M', '1Y', '5Y'] as const;
 export const SORT_KEYS = ['symbol', 'name', 'sector', 'price', 'day', 'cap', 'pe', 'dy', 'ret'] as const;
 
 export const SCREENER_TYPES = ['stocks', 'funds'] as const;

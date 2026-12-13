@@ -172,7 +172,7 @@ export function useHistories(symbols: string[], range: Range) {
   return useLoader(
     `${symbols.join(',')}|${range}`,
     () => Promise.all(paths.map((path) => fetchJson<HistoryResult>(path).then(available, () => undefined))),
-    0,
+    range === '1D' && symbols.length ? 120_000 : 0,
     earlier.every(Boolean) ? earlier.map(available) : undefined,
   );
 }

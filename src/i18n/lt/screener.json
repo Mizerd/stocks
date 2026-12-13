@@ -69,12 +69,18 @@
   "comparisonWeeks": "Grąža pagal savaitės uždarymo kainas. Savaičių pradžios datos nuo {start} iki {end}",
   "quoteMethod": "Rezultatų lentelėje metų grąža skaičiuojama pagal naujausią kainą už visus metus.",
   "missingQuotes": "Nėra šių akcijų kainų duomenų – {symbols}.",
+  "comparisonDay": "Grąža nuo pirmos bendro laikotarpio kainos · {date} · {start} – {end} vietos laiku",
+  "missingHistory": "Šio laikotarpio kainų duomenų nėra – {symbols}.",
+  "noIntraday": "Nėra bendro prekybos dienos laikotarpio duomenų. Pasirinkite ilgesnį laikotarpį.",
   "ranges": [
+    "1 d.",
     "1 mėn.",
     "6 mėn.",
     "1 m.",
     "5 m."
   ],
+  "expandChart": "Padidinti palyginimo grafiką",
+  "closeChart": "Uždaryti padidintą grafiką",
   "cmpEmpty": "Pažymėkite akcijas lentelėje, ir jos atsiras čia.",
   "rmL": "Pašalinti iš palyginimo",
   "chart": "Pasirinktų akcijų grąžos palyginimas",

@@ -44,7 +44,7 @@ export function SideBySide({ selectedStocks, fx, totals, period }: SideBySidePro
     markBest(figures((stock) => format.big(stock.marketCap)), selectedStocks.map((stock) => capEur(stock, fx)), 'high'),
     markBest(figures((stock) => format.num(stock.pe, 1)), selectedStocks.map((stock) => stock.pe), 'low'),
     markBest(figures((stock) => format.plainPct(stock.dividendYield)), selectedStocks.map((stock) => stock.dividendYield), 'high'),
-    signedFigures(totals, 1),
+    signedFigures(totals, 2),
     figures((stock) => format.price(stock.low52)),
     figures((stock) => format.price(stock.high52)),
   ];
