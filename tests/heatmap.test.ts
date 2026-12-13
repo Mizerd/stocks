@@ -1,3 +1,4 @@
+import { stock as createStock } from './stock';
 import { describe, expect, it } from 'vitest';
 import type { HeatmapMeta } from '../shared/heatmap';
 import type { FxRates, Region, StockSummary } from '../shared/types';
@@ -7,13 +8,11 @@ const fx: FxRates = { date: '2026-11-13', perEur: { EUR: 1, USD: 1.25, SEK: 10 }
 
 function stock(symbol: string, fields: Partial<StockSummary> = {}): StockSummary {
   const region: Region = symbol.includes('.') ? 'EU' : 'US';
-  return {
-    symbol, name: symbol, kind: 'stock', exchange: region === 'US' ? 'XNAS' : 'XAMS', currency: region === 'US' ? 'USD' : 'EUR', region,
-    sector: 'T', provider: region === 'US' ? 'nasdaq' : 'euronext', price: 10, change: 0.1, changePct: 1, prevClose: 9.9,
-    open: null, high: null, low: null, volume: 100, time: '2026-11-13T21:00:00.000Z', freshness: 'realtime', marketCap: null,
-    pe: null, eps: null, dividend: null, dividendYield: null, avgVolume: null, high52: null, low52: null, return1Y: null, spark: [],
-    ...fields,
-  };
+  return createStock({
+    symbol, name: symbol, exchange: region === 'US' ? 'XNAS' : 'XAMS', currency: region === 'US' ? 'USD' : 'EUR', region,
+    provider: region === 'US' ? 'nasdaq' : 'euronext', price: 10, change: 0.1, changePct: 1, prevClose: 9.9,
+    volume: 100, time: '2026-11-13T21:00:00.000Z', ...fields,
+  });
 }
 
 const meta = (stocks: HeatmapMeta['stocks']): HeatmapMeta => ({
@@ -41,7 +40,7 @@ describe('heatmap board', () => {
       meta({ GOOG: { industry: '101010', secondary: true }, GOOGL: { industry: '101010' }, AAPL: { industry: '101020' } }),
       fx, 'cap', 500,
     );
-    const tiles = board.sectors.flatMap((s) => s.industries.flatMap((i) => i.tiles));
+    const tiles = board.sectors.flatMap((sector) => sector.industries.flatMap((i) => i.tiles));
     expect(tiles.map((t) => t.stock.symbol)).toEqual(['AAPL', 'GOOGL']);
     expect(tiles[0]).toMatchObject({ value: 5e12, currency: 'USD', weight: 5e12 });
     expect(board.total).toBe(2);
@@ -59,14 +58,13 @@ describe('heatmap board', () => {
     expect(capped).toMatchObject({ shown: 1, total: 2, unsized: 1 });
     const equal = buildBoard(stocks, known, fx, 'equal', 300);
     expect(equal).toMatchObject({ shown: 2, unsized: 0 });
-    // Without its own industry a stock goes to its sector's "other" group.
     expect(equal.sectors[0].industries.map((i) => i.key).sort()).toEqual(['10', '1010']);
   });
 
   it('keeps the largest stocks up to the limit', () => {
     const stocks = [1, 5, 3, 4, 2].map((n) => stock(`S${'ABCDE'[n - 1]}`, { marketCap: n * 1e9 }));
     const board = buildBoard(stocks, null, fx, 'cap', 3);
-    expect(board.sectors.flatMap((s) => s.industries.flatMap((i) => i.tiles.map((t) => t.stock.symbol)))).toEqual(['SE', 'SD', 'SC']);
+    expect(board.sectors.flatMap((sector) => sector.industries.flatMap((i) => i.tiles.map((t) => t.stock.symbol)))).toEqual(['SE', 'SD', 'SC']);
     expect(board).toMatchObject({ shown: 3, total: 5 });
   });
 
@@ -76,7 +74,7 @@ describe('heatmap board', () => {
       meta({ 'ASML.AS': { industry: '1010', shares: 1e6 }, V: { industry: '3020' } }),
       fx, 'equal', 300,
     );
-    expect(Object.fromEntries(board.sectors.map((s) => [s.industries[0].tiles[0].stock.symbol, s.sector]))).toEqual({ 'ASML.AS': 'T', V: 'F' });
+    expect(Object.fromEntries(board.sectors.map((sector) => [sector.industries[0].tiles[0].stock.symbol, sector.sector]))).toEqual({ 'ASML.AS': 'T', V: 'F' });
   });
 
   it('averages a sector\'s move by weight, leaving out stocks without trades', () => {

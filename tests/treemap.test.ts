@@ -6,17 +6,17 @@ describe('treemap', () => {
     const weights = [40, 25, 15, 10, 5, 3, 2];
     const rects = treemap(weights, 300, 200);
     expect(rects).toHaveLength(weights.length);
-    rects.forEach((r, i) => {
-      expect(r.w * r.h).toBeCloseTo((weights[i] / 100) * 300 * 200, 6);
-      expect(r.x).toBeGreaterThanOrEqual(-1e-9);
-      expect(r.y).toBeGreaterThanOrEqual(-1e-9);
-      expect(r.x + r.w).toBeLessThanOrEqual(300 + 1e-9);
-      expect(r.y + r.h).toBeLessThanOrEqual(200 + 1e-9);
+    rects.forEach((rectangle, i) => {
+      expect(rectangle.w * rectangle.h).toBeCloseTo((weights[i] / 100) * 300 * 200, 6);
+      expect(rectangle.x).toBeGreaterThanOrEqual(-1e-9);
+      expect(rectangle.y).toBeGreaterThanOrEqual(-1e-9);
+      expect(rectangle.x + rectangle.w).toBeLessThanOrEqual(300 + 1e-9);
+      expect(rectangle.y + rectangle.h).toBeLessThanOrEqual(200 + 1e-9);
     });
   });
 
   it('lays equal weights out as a grid of near squares', () => {
     const rects = treemap(Array(16).fill(1), 400, 400);
-    for (const r of rects) expect(Math.max(r.w / r.h, r.h / r.w)).toBeLessThan(1.6);
+    for (const rectangle of rects) expect(Math.max(rectangle.w / rectangle.h, rectangle.h / rectangle.w)).toBeLessThan(1.6);
   });
 });

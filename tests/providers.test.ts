@@ -40,7 +40,7 @@ describe('Nasdaq', () => {
       { date: '11/09/2026', close: '$350.69', volume: '48,753,050', open: '$344.995', high: '$352.33', low: '$344.78' },
       { date: '11/06/2026', close: '$342.37', volume: '44,703,810', open: '$338.73', high: '$345.79', low: '$338.30' },
     ]);
-    expect(candles.map((c) => c.c)).toEqual([342.37, 350.69]);
+    expect(candles.map((candle) => candle.c)).toEqual([342.37, 350.69]);
     expect(candles[1]).toEqual({ t: Date.UTC(2026, 10, 9), o: 344.995, h: 352.33, l: 344.78, c: 350.69, v: 48753050 });
   });
 
@@ -51,9 +51,7 @@ describe('Nasdaq', () => {
   });
 
   it('reads New York timestamps as instants', () => {
-    // November is standard time, UTC-5.
     expect(parseNasdaqTime('Nov 10, 2026 9:34 AM ET')).toBe('2026-11-10T14:34:00.000Z');
-    // July is daylight time, UTC-4.
     expect(parseNasdaqTime('Jul 1, 2026 3:59 PM ET')).toBe('2026-07-01T19:59:00.000Z');
   });
 
@@ -89,10 +87,9 @@ describe('Nasdaq', () => {
       wall('2026-11-10T09:31:40Z', 5),
     ] } }));
     try {
-      const day = await nasdaq.intraday(STOCKS.find((s) => s.symbol === 'AAPL')!);
+      const day = await nasdaq.intraday(STOCKS.find((stock) => stock.symbol === 'AAPL')!);
       expect(day!.prevClose).toBe(1000);
-      // July is daylight time (UTC-4), November standard time (UTC-5).
-      expect(day!.candles.map((c) => [new Date(c.t).toISOString(), c.c])).toEqual([
+      expect(day!.candles.map((candle) => [new Date(candle.t).toISOString(), candle.c])).toEqual([
         ['2026-07-01T13:30:00.000Z', 2], ['2026-07-01T20:00:00.000Z', 3], ['2026-11-10T14:31:00.000Z', 5],
       ]);
     } finally {
@@ -107,9 +104,9 @@ describe('Nasdaq', () => {
       wall('2026-11-13T03:59:00Z', 1), wall('2026-11-13T04:00:00Z', 356.1), wall('2026-11-13T07:16:00Z', 356.35), wall('2026-11-13T07:17:48Z', 0),
     ] } }));
     try {
-      const day = await nasdaq.intraday(STOCKS.find((s) => s.symbol === 'AAPL')!);
+      const day = await nasdaq.intraday(STOCKS.find((stock) => stock.symbol === 'AAPL')!);
       expect(day!.candles).toEqual([]);
-      expect(day!.premarket!.map((c) => [new Date(c.t).toISOString(), c.c])).toEqual([
+      expect(day!.premarket!.map((candle) => [new Date(candle.t).toISOString(), candle.c])).toEqual([
         ['2026-11-13T09:00:00.000Z', 356.1], ['2026-11-13T12:16:00.000Z', 356.35],
       ]);
     } finally {
@@ -200,7 +197,6 @@ describe('Euronext', () => {
       ['<a href="/en/product/equities/NL00150002R5-XAMS">CABKA</a>', 'NL00150002R5', 'DSC2S', 'XAMS', '<div>-</span></div>', '<div>-</div>', '<div>-<span class="tooltiptext"></span></div>'],
     ] }, 'XAMS', new Set(['NL0010273215-XAMS', 'NL00150002R5-XAMS']));
     expect(Object.keys(rows)).toEqual(['NL0010273215-XAMS']);
-    // 14:11 in Amsterdam in November is 13:11 UTC.
     expect(rows['NL0010273215-XAMS']).toEqual({ price: 1402.2, changePct: 3.03, time: '2026-11-11T13:11:00.000Z' });
   });
 
@@ -279,7 +275,7 @@ describe('Nasdaq Baltic', () => {
       const day = 24 * 3600 * 1000;
       const t = Date.UTC(2026, 10, 9);
       const bars = [{ t, o: 20, h: 20, l: 20, c: 20, v: 10 }, { t: t + day, o: 20, h: 21, l: 20, c: 21, v: 30 }];
-      const quote = await baltic.quote(STOCKS.find((s) => s.symbol === 'IGN1L.VS')!, Promise.resolve(bars));
+      const quote = await baltic.quote(STOCKS.find((stock) => stock.symbol === 'IGN1L.VS')!, Promise.resolve(bars));
       expect(quote).toMatchObject({ price: 21, change: 1, prevClose: 20, volume: 30, freshness: 'eod' });
       expect(quote.changePct).toBeCloseTo(5);
       expect(quote.time).toBe('2026-11-10T14:00:00.000Z');
@@ -297,7 +293,6 @@ describe('Nasdaq Baltic', () => {
     const candles = parseBalticSheet(sheet);
     expect(candles).toHaveLength(2);
     expect(candles[1]).toEqual({ t: Date.UTC(2026, 10, 10), o: 21.45, h: 21.5, l: 21.4, c: 21.45, v: 16933 });
-    // The older row has no Last price, so its Close is used.
     expect(candles[0].c).toBe(21.5);
   });
 });
@@ -425,14 +420,14 @@ describe('Nasdaq quote details', () => {
   const closedAt = { lastSalePrice: '$354.88', netChange: '-0.48', percentageChange: '-0.14%', lastTradeTimestamp: 'Closed at Nov 12, 2026 4:00 PM ET', isRealTime: false, volume: '' };
 
   it('keeps the regular close as the price and the pre-market trade apart', () => {
-    const q = parseNasdaqInfo({
+    const quote = parseNasdaqInfo({
       primaryData: { lastSalePrice: '$355.8147', netChange: '+0.9347', percentageChange: '+0.26%', lastTradeTimestamp: 'Nov 13, 2026 6:34 AM ET', isRealTime: true, volume: '79,894.368768' },
       secondaryData: closedAt,
     });
-    expect([q.price, q.change, q.changePct, q.time, q.closed]).toEqual([354.88, -0.48, -0.14, '2026-11-12T21:00:00.000Z', true]);
-    expect(q.extended).toMatchObject({ session: 'pre', price: 355.8147, time: '2026-11-13T11:34:00.000Z' });
-    expect(q.extended!.change).toBeCloseTo(0.9347);
-    expect(q.extended!.changePct).toBeCloseTo(0.2634, 3);
+    expect([quote.price, quote.change, quote.changePct, quote.time, quote.closed]).toEqual([354.88, -0.48, -0.14, '2026-11-12T21:00:00.000Z', true]);
+    expect(quote.extended).toMatchObject({ session: 'pre', price: 355.8147, time: '2026-11-13T11:34:00.000Z' });
+    expect(quote.extended!.change).toBeCloseTo(0.9347);
+    expect(quote.extended!.changePct).toBeCloseTo(0.2634, 3);
   });
 
   it('calls trades after the close after-hours, and has none during the session', () => {
@@ -501,7 +496,7 @@ describe('fund sources', () => {
       roburRow({ isin: 'SE0000000019', closePrice: null }),
       roburRow({ isin: 'SE0000000027', closePriceDate: '2022-02-25' }),
     ]), now);
-    expect(entries.map((e) => e.inst.symbol)).toEqual(['FUND:SE0015192349', 'FUND:SE0000000001']);
+    expect(entries.map((item) => item.inst.symbol)).toEqual(['FUND:SE0015192349', 'FUND:SE0000000001']);
     const [edge, bond] = entries;
     expect(edge.inst).toMatchObject({ kind: 'fund', provider: 'robur', providerId: 'SE0015192349', company: 'Swedbank Robur', category: 'equity', currency: 'EUR' });
     expect(edge.facts).toMatchObject({ navDate: '2026-11-12', ongoingCharge: 0.3, risk: 4, benchmark: 'MSCI World Net', indexFund: true, history: false });
@@ -535,7 +530,7 @@ describe('fund sources', () => {
     expect(rows[3]).toEqual({ day: '2026-11-12', name: 'LHV Pensionifond Julge', isin: 'EE3600019766', nav: 2.59189 });
 
     const entries = pensionEntries('ii', ids, rows.slice(1), rows.slice(0, 1));
-    expect(entries.map((e) => e.inst.symbol)).toEqual(['FUND:EE3600019766', 'FUND:EE3600103503']);
+    expect(entries.map((item) => item.inst.symbol)).toEqual(['FUND:EE3600019766', 'FUND:EE3600103503']);
     expect(entries[0].inst).toMatchObject({ provider: 'pensionikeskus', providerId: 'ii:38', company: 'LHV', category: 'pension2', currency: 'EUR' });
     expect(entries[0]).toMatchObject({ price: 2.59189, prevClose: 2.60831 });
     expect(entries[0].facts.returns['1Y']).toBeCloseTo((2.59189 / 2.3965 - 1) * 100, 6);
@@ -612,7 +607,6 @@ describe('US live quotes for the heatmap', () => {
       expect(failed).toEqual([]);
       expect(items).toHaveLength(300);
       expect(asked).toHaveLength(300);
-      // The catalogue's US stocks are not in this screener, so rank 201 is the 201st largest.
       expect(items[0]).toMatchObject({ symbol: ticker(200), price: 11, changePct: 10, marketCap: 800e9, freshness: 'realtime', time: '2026-11-13T21:00:00.000Z' });
       expect(items[299].symbol).toBe(ticker(499));
       asked.length = 0;

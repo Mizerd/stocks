@@ -1,8 +1,8 @@
 import { searchInstruments } from '../src/lib/search';
-import { stock } from './stock';
+import { history, stock } from './stock';
 import { EXCHANGES } from '../shared/exchanges';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Candle, FxRates, History, Listing, StockSummary } from '../shared/types';
+import type { Candle, FxRates, Listing, StockSummary } from '../shared/types';
 import { aggregateCandles, barInterval, curvePath, nearestIndex, pointDiff, smoothPath, timeTicks, SMOOTH_MIN, withLatestQuote, denseIntraday } from '../src/lib/chart';
 import type { XY } from '../src/lib/chart';
 import { createFormat } from '../src/lib/format';
@@ -105,7 +105,7 @@ describe('overview maths', () => {
     const now = new Date('2026-11-11T15:00:00Z');
     const live = stock({ symbol: 'A', time: '2026-11-11T14:59:00Z', changePct: 1 });
     const old = stock({ symbol: 'B', time: '2026-11-10T21:00:00Z', changePct: 5 });
-    expect(currentStocks([live, old], now).map((s) => s.symbol)).toEqual(['A']);
+    expect(currentStocks([live, old], now).map((stock) => stock.symbol)).toEqual(['A']);
     expect(dayMove(old, now)).toBeNull();
     expect(dayMove(live, now)).toBe(1);
   });
@@ -124,7 +124,7 @@ describe('portfolio maths', () => {
   const valuation = valuePortfolio(holdings, quotes, fx, 500);
 
   it('values holdings in euros and skips ones without a quote', () => {
-    expect(valuation.positions.map((p) => p.stock.symbol)).toEqual(['A', 'B']);
+    expect(valuation.positions.map((position) => position.stock.symbol)).toEqual(['A', 'B']);
     expect(valuation.holdingsEur).toBe(1500);
     expect(valuation.totalEur).toBe(2000);
     expect(valuation.costEur).toBe(1200);
@@ -174,11 +174,6 @@ describe('chart selection maths', () => {
 });
 
 describe('series alignment', () => {
-  const history = (points: [number, number][], warmup = 0): History => ({
-    symbol: 'X', range: '1M', interval: 'day', warmup, prevClose: null,
-    candles: points.map(([t, c]) => ({ t, o: c, h: c, l: c, c, v: null })),
-  });
-
   it('starts at the latest first date and carries closes over gaps', () => {
     const aligned = alignCloses([history([[1, 10], [2, 11], [3, 12]]), history([[2, 20], [4, 22]]), undefined]);
     expect(aligned.times).toEqual([2, 3, 4]);
@@ -205,13 +200,12 @@ describe('screener', () => {
     stock({ symbol: 'MID', sector: 'F', marketCap: 5e11, pe: 12, dividendYield: 2.5, changePct: -1 }),
     stock({ symbol: 'BALT', sector: 'U', region: 'BAL', currency: 'EUR', changePct: 0.2 }),
   ];
-  const symbols = (stocks: StockSummary[]) => stocks.map((s) => s.symbol);
+  const symbols = (stocks: StockSummary[]) => stocks.map((stock) => stock.symbol);
 
   it('filters by sector, region and direction', () => {
     expect(symbols(filterStocks(list, { ...NO_FILTERS, sectors: ['T', 'F'] }, fx))).toEqual(['BIG', 'MID']);
     expect(symbols(filterStocks(list, { ...NO_FILTERS, regions: ['BAL'] }, fx))).toEqual(['BALT']);
     expect(symbols(filterStocks(list, { ...NO_FILTERS, direction: 'down' }, fx, new Date('2026-11-10T16:00:00Z')))).toEqual(['MID']);
-    // A close from an earlier session is no move today.
     expect(symbols(filterStocks(list, { ...NO_FILTERS, direction: 'down' }, fx, new Date('2026-11-11T16:00:00Z')))).toEqual([]);
     expect(symbols(filterStocks(list, { ...NO_FILTERS, query: 'bal' }, fx))).toEqual(['BALT']);
   });
@@ -308,16 +302,16 @@ describe('my list', () => {
   const entries = [{ symbol: 'C' }, { symbol: 'B', quantity: 50, buyPrice: 8 }, { symbol: 'A', quantity: 10, buyPrice: 150 }, { symbol: 'GONE' }];
   const valuation = valuePortfolio(entries, quotes, fx);
   const rows = listRows(entries, quotes, valuation);
-  const order = (key: Parameters<typeof sortRows>[1]) => sortRows(rows, key).map((r) => r.entry.symbol);
+  const order = (key: Parameters<typeof sortRows>[1]) => sortRows(rows, key).map((row) => row.entry.symbol);
 
   it('leaves watched stocks out of value, cost, gain and weights', () => {
-    expect(valuation.positions.map((p) => p.stock.symbol)).toEqual(['A', 'B']);
+    expect(valuation.positions.map((position) => position.stock.symbol)).toEqual(['A', 'B']);
     expect(valuation.totalEur).toBe(1500);
     expect(valuation.costEur).toBe(1600);
     expect(valuation.gainEur).toBe(-100);
     expect(valuation.positions[0].gainEur).toBe(-200);
-    expect(valuation.positions.reduce((sum, p) => sum + p.weight, 0)).toBe(1);
-    expect(allocation(valuation, 0).map((s) => s.sector)).toEqual(['T']);
+    expect(valuation.positions.reduce((sum, position) => sum + position.weight, 0)).toBe(1);
+    expect(allocation(valuation, 0).map((slice) => slice.sector)).toEqual(['T']);
   });
 
   it('values nothing when every stock is only watched', () => {
@@ -329,7 +323,7 @@ describe('my list', () => {
   });
 
   it('pairs every entry with its quote and position', () => {
-    expect(rows.map((r) => [r.entry.symbol, !!r.stock, !!r.position])).toEqual([['C', true, false], ['B', true, true], ['A', true, true], ['GONE', false, false]]);
+    expect(rows.map((row) => [row.entry.symbol, !!row.stock, !!row.position])).toEqual([['C', true, false], ['B', true, true], ['A', true, true], ['GONE', false, false]]);
   });
 
   it('sorts largest first with rows lacking the figure last', () => {
@@ -401,7 +395,7 @@ describe('quarterly results', () => {
 
   it('joins revenue and EPS by quarter, latest first', () => {
     const rows = quarterRows(revenue, eps);
-    expect(rows.map((r) => r.time)).toEqual([Date.UTC(2026, 8), Date.UTC(2026, 5), Date.UTC(2026, 2)]);
+    expect(rows.map((quarter) => quarter.time)).toEqual([Date.UTC(2026, 8), Date.UTC(2026, 5), Date.UTC(2026, 2)]);
     expect(rows[0].revenueChange).toBeCloseTo(-10);
     expect(rows[0].surprise).toBeCloseTo(10);
     expect(rows[1].surprise).toBeCloseTo(-5);
@@ -445,8 +439,8 @@ describe('market hours', () => {
 
 // Every point a path draws through: the start and the end of each segment, as [x, y].
 function pathEnds(path: string): XY[] {
-  return [...path.matchAll(/[MLC]([^MLCZ]+)/g)].map((m) => {
-    const numbers = m[1].trim().split(/[\s,]+/).map(Number);
+  return [...path.matchAll(/[MLC]([^MLCZ]+)/g)].map((match) => {
+    const numbers = match[1].trim().split(/[\s,]+/).map(Number);
     return [numbers[numbers.length - 2], numbers[numbers.length - 1]];
   });
 }
@@ -464,7 +458,7 @@ describe('smooth chart lines', () => {
   });
 
   it('never rises above or dips below the two points it joins', () => {
-    const segments = [...smoothPath(points).matchAll(/C([^C]+)/g)].map((m) => m[1].trim().split(/\s+/).map(Number));
+    const segments = [...smoothPath(points).matchAll(/C([^C]+)/g)].map((match) => match[1].trim().split(/\s+/).map(Number));
     segments.forEach(([, c1, , c2, , end], i) => {
       const start = points[i][1];
       for (let t = 0; t <= 1; t += 0.05) {
@@ -623,7 +617,7 @@ describe('similar companies', () => {
 
   it('ranks the same sector and exchange, then sector and region, then exchange, largest first', () => {
     const peers = similarStocks(telia, list, fx);
-    expect(peers.map((p) => [p.stock.symbol, p.reason])).toEqual([
+    expect(peers.map((peer) => [peer.stock.symbol, peer.reason])).toEqual([
       ['TVC', 'sectorExchange'], ['SAF1R', 'sectorRegion'], ['IGN1L', 'exchange'], ['APG1L', 'exchange'],
     ]);
     expect(similarStocks(telia, list, fx, 2)).toHaveLength(2);
@@ -704,7 +698,7 @@ describe('funds in the browser', () => {
     category: 'pension2', isin: 'EE3600019766', price: 2.59, change: null, changePct: null, ongoingCharge: null, risk: null, return1Y: 8.2, history: true,
   });
 
-  it('finds funds by name, ISIN and company, after stocks', async () => {
+  it('finds funds by name, ISIN and company, after stocks', () => {
     const all: Listing[] = [{ symbol: 'SWED-A.ST', name: 'Swedbank', kind: 'stock', exchange: 'XSTO', currency: 'SEK', region: 'EU', provider: 'nordic' }, fundRow({}), pension];
     expect(searchInstruments('swedbank', all).map((i) => i.symbol)).toEqual(['SWED-A.ST', 'FUND:SE0015192349']);
     expect(searchInstruments('ee36000197', all).map((i) => i.symbol)).toEqual(['FUND:EE3600019766']);
@@ -714,10 +708,10 @@ describe('funds in the browser', () => {
   it('filters and sorts the screener fund list, unknown figures last', async () => {
     const { filterFunds, sortFunds } = await import('../src/lib/screener');
     const funds = [fundRow({}), pension, fundRow({ symbol: 'FUND:SE0000000001', isin: 'SE0000000001', name: 'Robur Bond', category: 'bond', ongoingCharge: null, return1Y: 2 })];
-    expect(filterFunds(funds, '', { fundCats: ['pension2'], companies: [] }).map((f) => f.isin)).toEqual(['EE3600019766']);
-    expect(filterFunds(funds, 'se00000', { fundCats: [], companies: ['Swedbank Robur'] }).map((f) => f.isin)).toEqual(['SE0000000001']);
-    expect(sortFunds(funds, 'ret', true, 'en').map((f) => f.isin)).toEqual(['SE0015192349', 'EE3600019766', 'SE0000000001']);
-    expect(sortFunds(funds, 'fee', false, 'en').map((f) => f.isin)).toEqual(['SE0015192349', 'EE3600019766', 'SE0000000001']);
+    expect(filterFunds(funds, '', { fundCats: ['pension2'], companies: [] }).map((fund) => fund.isin)).toEqual(['EE3600019766']);
+    expect(filterFunds(funds, 'se00000', { fundCats: [], companies: ['Swedbank Robur'] }).map((fund) => fund.isin)).toEqual(['SE0000000001']);
+    expect(sortFunds(funds, 'ret', true, 'en').map((fund) => fund.isin)).toEqual(['SE0015192349', 'EE3600019766', 'SE0000000001']);
+    expect(sortFunds(funds, 'fee', false, 'en').map((fund) => fund.isin)).toEqual(['SE0015192349', 'EE3600019766', 'SE0000000001']);
   });
 
   it('keeps the screener type and fund filters in the address', () => {

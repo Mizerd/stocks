@@ -2,24 +2,16 @@ import { ComparisonSelection } from '../src/components/screener/ComparisonSelect
 import { parseState, toSearchParams } from '../src/lib/screener';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { History } from '../shared/types';
 import { Compare } from '../src/components/screener/Compare';
 import { useHistories } from '../src/lib/api';
 import { calculateComparison } from '../src/lib/series';
-import { stock } from './stock';
+import { history, stock } from './stock';
 
 vi.mock('../src/settings', () => ({ useSettings: () => ({ lang: 'en' }) }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
   useHistories: vi.fn(),
 }));
-
-function history(points: [number, number][], warmup = 0): History {
-  return {
-    symbol: 'AAPL', range: '1Y', interval: 'day', warmup, prevClose: null,
-    candles: points.map(([t, c]) => ({ t, o: c, h: c, l: c, c, v: null })),
-  };
-}
 
 describe('comparison price returns', () => {
   it('uses the overlap, excludes warm-up bars and carries closes across holidays only inside it', () => {
