@@ -17,9 +17,9 @@ export function fundReturns(navs: Candle[], now = Date.now()): Record<FundPeriod
   for (const period of FUND_PERIODS) {
     const from = period === 'YTD' ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) - 1 : now - PERIOD_DAYS[period] * DAY;
     let base: Candle | undefined;
-    for (const c of navs) {
-      if (c.t > from) break;
-      base = c;
+    for (const candle of navs) {
+      if (candle.t > from) break;
+      base = candle;
     }
     returns[period] = last && base && base.c > 0 ? (last.c / base.c - 1) * 100 : null;
   }

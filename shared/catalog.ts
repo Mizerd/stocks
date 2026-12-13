@@ -163,7 +163,7 @@ export const INDICES: Instrument[] = [
   index('OMXVGI', 'OMX Vilnius', 'XLIT', 'EUR', 'BAL', 'baltic', 'OMXVGI'),
 ];
 
-const ALL = [...STOCKS, ...INDICES];
+const CATALOGUE = [...STOCKS, ...INDICES];
 
 // Old tickers and bare tickers people are likely to type or have bookmarked.
 const ALIASES: Record<string, string> = {
@@ -171,18 +171,16 @@ const ALIASES: Record<string, string> = {
   'NVO': 'NOVO-B.CO', 'ASML': 'ASML.AS', 'LVMH': 'MC.PA',
 };
 
-// Resolves a symbol or alias against the catalogue and then the wider universe, when one is given.
 export function findInstrument<T extends Listing = Instrument>(input: string, universe: readonly T[] = []): Instrument | T | undefined {
-  const s = input.trim().toUpperCase();
+  const symbol = input.trim().toUpperCase();
   return (
-    ALL.find((i) => i.symbol === s) ??
-    ALL.find((i) => i.symbol === ALIASES[s]) ??
-    universe.find((i) => i.symbol === s) ??
-    ALL.find((i) => i.symbol.split('.')[0] === s)
+    CATALOGUE.find((instrument) => instrument.symbol === symbol) ??
+    CATALOGUE.find((instrument) => instrument.symbol === ALIASES[symbol]) ??
+    universe.find((listing) => listing.symbol === symbol) ??
+    CATALOGUE.find((instrument) => instrument.symbol.split('.')[0] === symbol)
   );
 }
 
-// The shape of every stock symbol the site uses: ticker, then the exchange suffix outside the US.
 export const isSymbolShaped = (text: string) => /^[A-Z0-9][A-Z0-9-]{0,15}(\.[A-Z]{2})?$/.test(text);
 
 // Funds have no ticker: their symbol is "FUND:" and the ISIN, which no stock symbol can look like.
@@ -190,14 +188,12 @@ export const FUND_PREFIX = 'FUND:';
 export const isFundSymbol = (text: string) => /^FUND:[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(text);
 export const fundSymbol = (isin: string) => FUND_PREFIX + isin;
 
-// The fields the browser uses; the provider's identifier and the Wikipedia title stay on the server.
-export function toListing(inst: Instrument): Listing {
-  const { symbol, name, kind, exchange, currency, region, sector, provider, company, category } = inst;
+export function toListing(instrument: Instrument): Listing {
+  const { symbol, name, kind, exchange, currency, region, sector, provider, company, category } = instrument;
   return kind === 'fund'
     ? { symbol, name, kind, exchange, currency, region, provider, company, category }
     : { symbol, name, kind, exchange, currency, region, sector, provider };
 }
 
-// Ticker as printed in tables: without the exchange suffix. A fund shows its ISIN.
 export const shortSymbol = (symbol: string) =>
   symbol.startsWith(FUND_PREFIX) ? symbol.slice(FUND_PREFIX.length) : symbol.split('.')[0];

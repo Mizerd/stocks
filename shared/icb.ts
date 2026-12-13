@@ -4,7 +4,6 @@ import type { Sector } from './types';
 // "10102010" a subsector. A bare 2-digit code ("10") is "other" within that industry.
 // Nordic, Euronext and Baltic data give ICB codes; Nasdaq's US industries are mapped below.
 
-// The site's sector of each ICB industry.
 export const ICB_SECTOR: Record<string, Sector> = {
   '10': 'T', '15': 'C', '20': 'H', '30': 'F', '35': 'R', '40': 'D', '45': 'S', '50': 'I', '55': 'M', '60': 'E', '65': 'U',
 };
@@ -16,7 +15,6 @@ export const SECTOR_ICB: Record<Sector, string> = {
 
 export const icbSector = (key: string): Sector => ICB_SECTOR[key.slice(0, 2)];
 
-// Nasdaq's US industry names (SIC-style).
 export const US_INDUSTRY_ICB: Record<string, string> = {
   'Accident &Health Insurance': '3030',
   'Advertising': '4030',
@@ -161,7 +159,6 @@ export const US_TICKER_ICB: Record<string, string> = {
   GE: '502010', OTIS: '502040', ECL: '5520', KMB: '4520', CLX: '4520', EBAY: '4040', 'BRK-A': '3030', 'BRK-B': '3030',
 };
 
-// Nasdaq Baltic's supersector names.
 export const BALTIC_SUPERSECTOR_ICB: Record<string, string> = {
   Banks: '3010', 'Basic Resources': '5510', 'Construction and Materials': '5010', 'Consumer Products and Services': '4020',
   Energy: '6010', 'Financial Services': '3020', 'Food, Beverage and Tobacco': '4510', 'Health Care': '2010',

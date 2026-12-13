@@ -1,5 +1,4 @@
 export type Region = 'US' | 'EU' | 'BAL';
-// A group of exchanges whose prices come from one bulk source: the unit of /api/quotes and /api/universe.
 export type Market = 'us' | 'nordic' | 'euronext' | 'baltic';
 export type Sector = 'T' | 'C' | 'D' | 'S' | 'F' | 'E' | 'H' | 'U' | 'I' | 'M' | 'R';
 export type ProviderId = 'nasdaq' | 'nordic' | 'euronext' | 'baltic' | 'robur' | 'pensionikeskus';
@@ -7,10 +6,8 @@ export type ExchangeId =
   | 'XNAS' | 'XNYS' | 'XAMS' | 'XPAR' | 'XMIL' | 'XCSE' | 'XHEL' | 'XSTO' | 'XLIT' | 'XRIS' | 'XTAL';
 export type Range = '1D' | '5D' | '1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y';
 
-// How fresh a provider's quote is. Shown next to every price. A fund's NAV is always 'eod'.
 export type Freshness = 'realtime' | 'delayed' | 'eod';
 
-// What a fund invests in; Estonian pension funds by pillar (II: mandatory, III: voluntary).
 export type FundCategory = 'equity' | 'bond' | 'mixed' | 'pension2' | 'pension3';
 
 export interface Instrument {
@@ -24,19 +21,15 @@ export interface Instrument {
   sector?: Sector;
   provider: ProviderId;
   providerId: string;
-  // Title of the company's English Wikipedia article.
   wiki?: string;
   // Where the provider identifier is not one (Nasdaq Nordic orderbook ids).
   isin?: string;
-  // Funds only: the fund company and what the fund invests in.
   company?: string;
   category?: FundCategory;
 }
 
-// What the browser needs to know about a covered stock: /api/universe returns these.
 export type Listing = Omit<Instrument, 'providerId' | 'wiki' | 'isin'>;
 
-// One row of /api/quotes: a stock's latest price from its market's bulk list.
 export interface BulkQuote {
   symbol: string;
   price: number;
@@ -74,7 +67,6 @@ export interface Quote {
   dividend: number | null;
   dividendYield: number | null;
   avgVolume: number | null;
-  // US trades before the open or after the close, when there are any since the last regular close.
   extended?: ExtendedQuote;
 }
 
@@ -102,7 +94,6 @@ export interface History {
   warmup: number;
   candles: Candle[];
   prevClose: number | null;
-  // 1D only: which session the bars belong to.
   session?: IntradaySession;
 }
 
@@ -127,13 +118,11 @@ export interface StockDetail {
   quarterlyEps: QuarterFigure[];
   quarterlyRevenue: QuarterFigure[];
   analysts: { buy: number; hold: number; sell: number; target: number | null } | null;
-  // Funds only.
   fund?: FundFacts;
 }
 
 export type FundPeriod = '1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '3Y' | '5Y';
 
-// What a fund's source publishes about it besides the NAV. Missing figures are null.
 export interface FundFacts {
   isin: string;
   company: string;
@@ -154,7 +143,6 @@ export interface FundFacts {
   source: 'robur' | 'pensionikeskus';
 }
 
-// One row of /api/funds: a fund with its latest NAV.
 export interface FundRow extends Listing {
   isin: string;
   navDate: string;

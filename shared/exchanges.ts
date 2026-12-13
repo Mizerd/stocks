@@ -83,7 +83,6 @@ export const MARKET_EXCHANGES: Record<Market, ExchangeId[]> = {
 };
 export const MARKETS = Object.keys(MARKET_EXCHANGES) as Market[];
 
-// Building a formatter is far slower than using one, so there is one per timezone.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(timezone: string) {
@@ -98,18 +97,16 @@ function formatter(timezone: string) {
   return format;
 }
 
-// Wall-clock date and minutes since midnight in the given timezone.
 export function zonedParts(date: Date, timezone: string) {
   const parts = formatter(timezone).formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  const readPart = (type: string) => parts.find((part) => part.type === type)!.value;
   return {
-    day: `${get('year')}-${get('month')}-${get('day')}`,
-    weekday: get('weekday'),
-    minutes: Number(get('hour')) * 60 + Number(get('minute')),
+    day: `${readPart('year')}-${readPart('month')}-${readPart('day')}`,
+    weekday: readPart('weekday'),
+    minutes: Number(readPart('hour')) * 60 + Number(readPart('minute')),
   };
 }
 
-// The instant at which the given timezone's wall clock shows `day` `hh:mm`.
 export function zonedTime(day: string, hhmm: string, timezone: string): Date {
   const guess = new Date(`${day}T${hhmm}:00Z`);
   const shown = zonedParts(guess, timezone);
@@ -119,8 +116,8 @@ export function zonedTime(day: string, hhmm: string, timezone: string): Date {
 
 const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-function isTradingDay(ex: Exchange, day: string, weekday: string) {
-  return weekday !== 'Sat' && weekday !== 'Sun' && !ex.holidays.includes(day);
+function isTradingDay(exchange: Exchange, day: string, weekday: string) {
+  return weekday !== 'Sat' && weekday !== 'Sun' && !exchange.holidays.includes(day);
 }
 
 export interface SessionState {
@@ -132,69 +129,66 @@ export interface SessionState {
   closesAt: Date;
 }
 
-export function sessionState(ex: Exchange, now: Date): SessionState {
-  const local = zonedParts(now, ex.timezone);
-  const open = toMinutes(ex.open);
-  const close = toMinutes(ex.close);
-  const tradingToday = isTradingDay(ex, local.day, local.weekday);
+export function sessionState(exchange: Exchange, now: Date): SessionState {
+  const local = zonedParts(now, exchange.timezone);
+  const open = toMinutes(exchange.open);
+  const close = toMinutes(exchange.close);
+  const tradingToday = isTradingDay(exchange, local.day, local.weekday);
   const isOpen = tradingToday && local.minutes >= open && local.minutes < close;
 
   // Today's session if it has not finished yet, otherwise the next trading day's.
   let day = local.day;
   if (!tradingToday || local.minutes >= close) {
-    let probe = zonedTime(local.day, '12:00', ex.timezone);
+    let probe = zonedTime(local.day, '12:00', exchange.timezone);
     for (let i = 0; i < 10; i++) {
       probe = new Date(probe.getTime() + 24 * 3600 * 1000);
-      const p = zonedParts(probe, ex.timezone);
-      if (isTradingDay(ex, p.day, p.weekday)) {
-        day = p.day;
+      const candidate = zonedParts(probe, exchange.timezone);
+      if (isTradingDay(exchange, candidate.day, candidate.weekday)) {
+        day = candidate.day;
         break;
       }
     }
   }
   return {
-    exchange: ex,
+    exchange,
     isOpen,
     progress: isOpen ? (local.minutes - open) / (close - open) : 0,
-    opensAt: zonedTime(day, ex.open, ex.timezone),
-    closesAt: zonedTime(day, ex.close, ex.timezone),
+    opensAt: zonedTime(day, exchange.open, exchange.timezone),
+    closesAt: zonedTime(day, exchange.close, exchange.timezone),
   };
 }
 
 // The latest session that has started by `now`: today's once the bell has rung, else the one before.
-export function latestSession(ex: Exchange, now: Date): { opens: Date; closes: Date } {
+export function latestSession(exchange: Exchange, now: Date): { opens: Date; closes: Date } {
   let probe = now;
   for (let i = 0; i < 10; i++) {
-    const local = zonedParts(probe, ex.timezone);
-    if (isTradingDay(ex, local.day, local.weekday)) {
-      const opens = zonedTime(local.day, ex.open, ex.timezone);
-      if (opens <= now) return { opens, closes: zonedTime(local.day, ex.close, ex.timezone) };
+    const local = zonedParts(probe, exchange.timezone);
+    if (isTradingDay(exchange, local.day, local.weekday)) {
+      const opens = zonedTime(local.day, exchange.open, exchange.timezone);
+      if (opens <= now) return { opens, closes: zonedTime(local.day, exchange.close, exchange.timezone) };
     }
-    probe = new Date(zonedTime(local.day, '12:00', ex.timezone).getTime() - 24 * 3600 * 1000);
+    probe = new Date(zonedTime(local.day, '12:00', exchange.timezone).getTime() - 24 * 3600 * 1000);
   }
   return { opens: now, closes: now };
 }
 
-// The end of the latest session that has started: now while it is open, else its closing bell.
-export function lastSessionTime(ex: Exchange, now: Date): Date {
-  const { closes } = latestSession(ex, now);
+export function lastSessionTime(exchange: Exchange, now: Date): Date {
+  const { closes } = latestSession(exchange, now);
   return closes < now ? closes : now;
 }
 
-// Whether a quote belongs to its exchange's latest session, so it can be set beside today's moves.
-export const isCurrentQuote = (ex: Exchange, time: string, now: Date) =>
-  new Date(time) >= latestSession(ex, now).opens;
+export const isCurrentQuote = (exchange: Exchange, time: string, now: Date) =>
+  new Date(time) >= latestSession(exchange, now).opens;
 
-// 1-based count of trading days from 1 January up to and including today.
-export function tradingDayOfYear(ex: Exchange, now: Date): number {
-  const today = zonedParts(now, ex.timezone).day;
+export function tradingDayOfYear(exchange: Exchange, now: Date): number {
+  const today = zonedParts(now, exchange.timezone).day;
   let count = 0;
   const cursor = new Date(`${today.slice(0, 4)}-01-01T12:00:00Z`);
   for (;;) {
     const day = cursor.toISOString().slice(0, 10);
     if (day > today) return count;
     const weekday = cursor.getUTCDay();
-    if (weekday !== 0 && weekday !== 6 && !ex.holidays.includes(day)) count++;
+    if (weekday !== 0 && weekday !== 6 && !exchange.holidays.includes(day)) count++;
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 }
