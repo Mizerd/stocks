@@ -1,10 +1,8 @@
 import { findInstrument, isSymbolShaped } from '../../shared/catalog';
-import type { FundCategory, FundRow, FxRates, History, Region, Sector, StockSummary } from '../../shared/types';
+import type { FundCategory, FundRow, FxRates, Region, Sector, StockSummary } from '../../shared/types';
 import { FUND_CATEGORIES } from '../../shared/funds';
 import { toEur } from './api';
 import { dayMove } from './market';
-import { returnsPct } from './indicators';
-import { alignCloses } from './series';
 
 export const SECTORS: Sector[] = ['T', 'C', 'D', 'S', 'F', 'E', 'H', 'U', 'I', 'M'];
 export const REGIONS: Region[] = ['US', 'EU', 'BAL'];
@@ -235,16 +233,4 @@ export function sortFunds(funds: FundRow[], sort: FundSortKey, desc: boolean, lo
     const order = typeof x === 'string' ? x.localeCompare(String(y), locale) : x - Number(y);
     return sign * order || a.name.localeCompare(b.name, locale);
   });
-}
-
-export interface AlignedReturns {
-  times: number[];
-  // One list per history, in percent since the first shared date; all null for a missing history.
-  returns: (number | null)[][];
-}
-
-// Percent return of each history since the first date they all share.
-export function alignReturns(histories: (History | undefined)[]): AlignedReturns {
-  const { times, closes } = alignCloses(histories);
-  return { times, returns: closes.map((list) => (list.length ? returnsPct(list) : times.map(() => null))) };
 }

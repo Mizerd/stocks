@@ -63,7 +63,7 @@
   "emptyP": "Try loosening a limit or clearing the search.",
   "cmp": "Compare",
   "cmpNote": "Return in percent since the start of the period",
-  "cmpSince": "Return in percent since {date}",
+  "comparisonDates": "Price return from {start} to {end}",
   "ranges": [
     "1M",
     "6M",
@@ -82,7 +82,7 @@
     "Market cap",
     "P/E",
     "Dividend yield",
-    "1Y return",
+    "Chart return",
     "52-week low",
     "52-week high"
   ],

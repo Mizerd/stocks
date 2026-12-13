@@ -63,7 +63,7 @@
   "emptyP": "Pabandykite atlaisvinti kurią nors ribą arba išvalyti paiešką.",
   "cmp": "Palyginimas",
   "cmpNote": "Grąža procentais nuo laikotarpio pradžios",
-  "cmpSince": "Grąža procentais nuo {date}",
+  "comparisonDates": "Kainos grąža nuo {start} iki {end}",
   "ranges": [
     "1 mėn.",
     "6 mėn.",
@@ -82,7 +82,7 @@
     "Rinkos kapitalizacija",
     "P/E",
     "Dividendų pajamingumas",
-    "Grąža per 1 m.",
+    "Grafiko grąža",
     "52 sav. žemiausia",
     "52 sav. aukščiausia"
   ],

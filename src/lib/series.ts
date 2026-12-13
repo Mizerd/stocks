@@ -1,29 +1,50 @@
-import type { History } from '../../shared/types';
+import type { Candle, History } from '../../shared/types';
+import { returnsPct } from './indicators';
 
-export interface AlignedCloses {
-  times: number[];
-  // One list of closes per history, each as long as `times`; empty for a missing history.
-  closes: number[][];
+export function alignCloses(histories: (History | undefined)[]) {
+  const visible = histories.map((history) => history?.candles.slice(history.warmup) ?? []);
+  return alignVisibleCloses(visible);
 }
 
-// Exchanges trade on different days and some histories are shorter, so every series is put on
-// the union of dates from the latest first date onwards, carrying the last close over gaps.
-export function alignCloses(histories: (History | undefined)[]): AlignedCloses {
-  const visible = histories.map((history) => history?.candles.slice(history.warmup) ?? []);
-  const loaded = visible.filter((candles) => candles.length > 0);
-  if (loaded.length === 0) return { times: [], closes: histories.map(() => []) };
-
+// Use the last known close on days when only some exchanges traded.
+function alignVisibleCloses(series: Candle[][], end = Infinity) {
+  const loaded = series.filter((candles) => candles.length > 0);
   const start = Math.max(...loaded.map((candles) => candles[0].t));
-  const allTimes = loaded.flat().map((candle) => candle.t).filter((t) => t >= start);
-  const times = [...new Set(allTimes)].sort((a, b) => a - b);
-
-  const closes = visible.map((candles) => {
-    if (candles.length === 0) return [];
-    let i = 0;
-    return times.map((t) => {
-      while (i + 1 < candles.length && candles[i + 1].t <= t) i++;
-      return candles[i].c;
+  const dates = new Set<number>();
+  for (const candles of loaded) {
+    for (const { t } of candles) {
+      if (t >= start && t <= end) dates.add(t);
+    }
+  }
+  const times = [...dates].sort((a, b) => a - b);
+  const closes = series.map((candles) => {
+    if (!candles.length) return [];
+    let index = 0;
+    return times.map((time) => {
+      while (index + 1 < candles.length && candles[index + 1].t <= time) index++;
+      return candles[index].c;
     });
   });
   return { times, closes };
+}
+
+export function calculateComparison(histories: (History | undefined)[]) {
+  const visible = histories.map((history) => {
+    if (!history) return [];
+    const candles = history.candles.slice(history.warmup);
+    if (candles.length < 2 || candles.some(({ c, t }) => !Number.isFinite(t) || !Number.isFinite(c) || c <= 0)) return [];
+    return candles;
+  });
+
+  // Stop at the earliest final close. Extending a stale series would imply a flat return.
+  const end = Math.min(...visible.map((candles) => candles.at(-1)?.t ?? Infinity));
+  const { times, closes } = alignVisibleCloses(visible, end);
+  if (times.length < 2) return { times: [], series: histories.map(() => ({ values: [], total: null })) };
+
+  const series = closes.map((prices, index) => {
+    const hasLaterClose = visible[index].some(({ t }) => t > times[0] && t <= end);
+    const values = hasLaterClose ? returnsPct(prices) : times.map(() => null);
+    return { values, total: values.at(-1) ?? null };
+  });
+  return { times, series };
 }

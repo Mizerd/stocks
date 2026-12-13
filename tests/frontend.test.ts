@@ -1,3 +1,4 @@
+import { stock } from './stock';
 import { EXCHANGES } from '../shared/exchanges';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Candle, FxRates, History, Listing, StockSummary } from '../shared/types';
@@ -20,16 +21,6 @@ import { shortSummary } from '../src/lib/text';
 import { dragAxis, isDrag, onBubble } from '../src/lib/useChartSelection';
 
 const fx: FxRates = { date: '2026-11-09', perEur: { EUR: 1, USD: 1.25 } };
-
-function stock(overrides: Partial<StockSummary>): StockSummary {
-  return {
-    symbol: 'X', name: 'X', kind: 'stock', exchange: 'XNAS', currency: 'USD', region: 'US', sector: 'T',
-    provider: 'nasdaq', price: 100, change: 0, changePct: 0, prevClose: 100, open: null, high: null,
-    low: null, volume: null, time: '2026-11-10T15:00:00Z', freshness: 'realtime', marketCap: null, pe: null, eps: null,
-    dividend: null, dividendYield: null, avgVolume: null, high52: null, low52: null, return1Y: null, spark: [],
-    ...overrides,
-  };
-}
 
 describe('number formatting', () => {
   const en = createFormat('en');

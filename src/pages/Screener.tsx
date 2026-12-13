@@ -5,7 +5,6 @@ import { Compare } from '../components/screener/Compare';
 import { Filters, FundFilterPanel } from '../components/screener/Filters';
 import { FundResults } from '../components/screener/FundResults';
 import { ResultsTable } from '../components/screener/ResultsTable';
-import { SideBySide } from '../components/screener/SideBySide';
 import { ErrorNotice, Loading, PanelTitle, Seg } from '../components/ui';
 import { useT } from '../i18n';
 import { useFx, useSummaries, withHistory } from '../lib/api';
@@ -219,12 +218,12 @@ export function Screener() {
 
           <section className="cols">
             <Compare
-              picked={picked}
+              selectedStocks={picked}
+              fx={fx}
               range={state.range}
               onRange={(range) => update({ range })}
               onRemove={togglePick}
             />
-            {picked.length > 0 && <SideBySide picked={picked} fx={fx} />}
           </section>
         </>
       )}

@@ -1,0 +1,63 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { History } from '../shared/types';
+import { Compare } from '../src/components/screener/Compare';
+import { useHistories } from '../src/lib/api';
+import { calculateComparison } from '../src/lib/series';
+import { stock } from './stock';
+
+vi.mock('../src/settings', () => ({ useSettings: () => ({ lang: 'en' }) }));
+vi.mock('../src/lib/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api')>(),
+  useHistories: vi.fn(),
+}));
+
+function history(points: [number, number][], warmup = 0): History {
+  return {
+    symbol: 'AAPL', range: '1Y', interval: 'day', warmup, prevClose: null,
+    candles: points.map(([t, c]) => ({ t, o: c, h: c, l: c, c, v: null })),
+  };
+}
+
+describe('comparison price returns', () => {
+  it('uses the overlap, excludes warm-up bars and carries closes across holidays only inside it', () => {
+    const { times, series } = calculateComparison([
+      history([[1, 10], [2, 20], [4, 25], [5, 50]]),
+      history([[1, 30], [2, 40], [3, 50], [4, 30]], 1),
+    ]);
+    expect(times).toEqual([2, 3, 4]);
+    expect(series).toEqual([
+      { values: [0, 0, 25], total: 25 },
+      { values: [0, 25, -25], total: -25 },
+    ]);
+  });
+
+  it('keeps unavailable columns in place without shortening valid histories', () => {
+    const { series } = calculateComparison([
+      undefined, history([[2, 40]]), history([[1, 100], [3, 150]]), history([[2, 0], [3, 100]]),
+    ]);
+    expect(series.map((line) => line.total)).toEqual([null, null, 50, null]);
+    expect(series[0].values).toEqual([null, null]);
+  });
+
+  it('reports no return when the histories overlap by one day or less', () => {
+    for (const start of [2, 3]) {
+      const result = calculateComparison([history([[1, 10], [2, 20]]), history([[start, 10], [4, 20]])]);
+      expect(result.times).toEqual([]);
+      expect(result.series.map((line) => line.total)).toEqual([null, null]);
+    }
+  });
+
+  it('uses the chart endpoint for the legend and statistics, never the annual quote metric', () => {
+    vi.mocked(useHistories).mockReturnValue({
+      loading: false, error: undefined, data: [history([[1, 100], [2, 125]]), undefined],
+    });
+    const selectedStocks = [stock({ symbol: 'AAPL', return1Y: 87 }), stock({ symbol: 'MSFT', return1Y: 91 })];
+    const markup = renderToStaticMarkup(
+      <Compare selectedStocks={selectedStocks} range="1Y" fx={undefined} onRange={vi.fn()} onRemove={vi.fn()} />,
+    );
+    expect(markup).toContain('AAPL +25.0%, MSFT —');
+    expect(markup.match(/>\+25\.0%<\/span>/g)).toHaveLength(2);
+    expect(markup).not.toMatch(/87\.0%|91\.0%/);
+  });
+});
