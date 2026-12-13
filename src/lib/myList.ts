@@ -2,14 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { findInstrument, isFundSymbol, isSymbolShaped } from '../../shared/catalog';
 import type { Listing } from '../../shared/types';
 
-// The visitor's personal list. It lives only in this browser's localStorage and is written
-// only when the visitor adds, edits, imports or removes something.
-
 export interface ListEntry {
   symbol: string;
   quantity?: number;
   buyPrice?: number;
-  // YYYY-MM-DD
   buyDate?: string;
   note?: string;
 }
@@ -22,19 +18,17 @@ export const SORT_KEYS: SortKey[] = ['value', 'gain', 'gainPct', 'day', 'symbol'
 export const NOTE_MAX = 200;
 const VERSION = 1;
 
-// Everything the site keeps in localStorage, for "Delete my data from this browser".
 const ALL_KEYS = ['lang', 'theme', 'colorBlind', 'lastStock', 'heatmapRegion', 'heatmapSize', LIST_KEY, SORT_KEY];
 
-// Reads "1.5", "1,5", "1 234,56" and "1,234.56". Returns null for anything else.
 export function parseDecimal(text: string): number | null {
-  let s = text.replace(/[\s  ]/g, '');
-  if (s.includes(',') && s.includes('.')) {
-    const thousands = s.lastIndexOf(',') > s.lastIndexOf('.') ? '.' : ',';
-    s = s.replaceAll(thousands, '');
+  let normalized = text.replace(/[\s  ]/g, '');
+  if (normalized.includes(',') && normalized.includes('.')) {
+    const thousands = normalized.lastIndexOf(',') > normalized.lastIndexOf('.') ? '.' : ',';
+    normalized = normalized.replaceAll(thousands, '');
   }
-  s = s.replace(',', '.');
-  const value = Number(s);
-  return /^\d+(\.\d+)?$|^\.\d+$/.test(s) && Number.isFinite(value) ? value : null;
+  normalized = normalized.replace(',', '.');
+  const value = Number(normalized);
+  return /^\d+(\.\d+)?$|^\.\d+$/.test(normalized) && Number.isFinite(value) ? value : null;
 }
 
 export function validatePosition(quantityText: string, priceText: string, requirePosition = false) {
@@ -62,14 +56,12 @@ export function isDate(value: unknown): value is string {
 // list is read before the universe loads) any well-formed symbol is kept, so nothing saved is lost.
 function entrySymbol(symbol: unknown, universe: readonly Listing[] | null): string | null {
   if (typeof symbol !== 'string') return null;
-  const inst = findInstrument(symbol, universe ?? []);
-  if (inst) return inst.kind !== 'index' ? inst.symbol : null;
+  const instrument = findInstrument(symbol, universe ?? []);
+  if (instrument) return instrument.kind !== 'index' ? instrument.symbol : null;
   const upper = symbol.trim().toUpperCase();
   return universe === null && (isSymbolShaped(upper) || isFundSymbol(upper)) ? upper : null;
 }
 
-// One stored or imported item as a valid entry, or null if it is not a covered stock.
-// Bad numbers, dates and notes are dropped; the stock itself is kept.
 export function cleanEntry(raw: unknown, universe: readonly Listing[] | null = null): ListEntry | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const item = raw as Record<string, unknown>;
@@ -90,8 +82,6 @@ export interface ParsedList {
   skipped: number;
 }
 
-// Parses a stored or exported list. Corrupt text, other versions and unknown stocks are ignored;
-// a stock listed twice keeps its first entry.
 export function parseList(text: string | null, universe: readonly Listing[] | null = null): ParsedList {
   let data: unknown;
   try {
@@ -104,7 +94,7 @@ export function parseList(text: string | null, universe: readonly Listing[] | nu
   const entries: ListEntry[] = [];
   for (const raw of file.entries) {
     const entry = cleanEntry(raw, universe);
-    if (entry && !entries.some((e) => e.symbol === entry.symbol)) entries.push(entry);
+    if (entry && !entries.some((item) => item.symbol === entry.symbol)) entries.push(entry);
   }
   return { entries, skipped: file.entries.length - entries.length };
 }
@@ -113,13 +103,12 @@ export function serializeList(entries: ListEntry[]): string {
   return JSON.stringify({ version: VERSION, entries });
 }
 
-// Adds an entry, or replaces the one for the same stock.
 export function upsert(entries: ListEntry[], entry: ListEntry): ListEntry[] {
-  const exists = entries.some((e) => e.symbol === entry.symbol);
-  return exists ? entries.map((e) => (e.symbol === entry.symbol ? entry : e)) : [...entries, entry];
+  const exists = entries.some((item) => item.symbol === entry.symbol);
+  return exists ? entries.map((item) => (item.symbol === entry.symbol ? entry : item)) : [...entries, entry];
 }
 
-function read(): ListEntry[] {
+function readList(): ListEntry[] {
   try {
     return parseList(localStorage.getItem(LIST_KEY)).entries;
   } catch {
@@ -127,14 +116,14 @@ function read(): ListEntry[] {
   }
 }
 
-let entries = read();
+let entries = readList();
 const listeners = new Set<() => void>();
 
-function notify() {
+function notifyListeners() {
   for (const listener of listeners) listener();
 }
 
-function save(next: ListEntry[]) {
+function saveList(next: ListEntry[]) {
   entries = next;
   try {
     if (next.length) localStorage.setItem(LIST_KEY, serializeList(next));
@@ -142,36 +131,33 @@ function save(next: ListEntry[]) {
   } catch {
     // Storage can be blocked (private mode); the list then lasts for this visit.
   }
-  notify();
+  notifyListeners();
 }
 
-// Another tab changed or deleted the list.
-function onStorage(e: StorageEvent) {
-  if (e.key !== LIST_KEY && e.key !== null) return;
-  entries = read();
-  notify();
+function syncListFromStorage(event: StorageEvent) {
+  if (event.key !== LIST_KEY && event.key !== null) return;
+  entries = readList();
+  notifyListeners();
 }
 
 function subscribe(listener: () => void) {
-  if (listeners.size === 0) window.addEventListener('storage', onStorage);
+  if (listeners.size === 0) window.addEventListener('storage', syncListFromStorage);
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener('storage', onStorage);
+    if (listeners.size === 0) window.removeEventListener('storage', syncListFromStorage);
   };
 }
 
 const actions = {
-  add: (entry: ListEntry) => save(upsert(entries, entry)),
-  remove: (symbol: string) => save(entries.filter((e) => e.symbol !== symbol)),
-  // Puts a removed entry back where it was.
+  add: (entry: ListEntry) => saveList(upsert(entries, entry)),
+  remove: (symbol: string) => saveList(entries.filter((item) => item.symbol !== symbol)),
   restore: (entry: ListEntry, index: number) => {
-    const rest = entries.filter((e) => e.symbol !== entry.symbol);
-    save([...rest.slice(0, index), entry, ...rest.slice(index)]);
+    const rest = entries.filter((item) => item.symbol !== entry.symbol);
+    saveList([...rest.slice(0, index), entry, ...rest.slice(index)]);
   },
-  clear: () => save([]),
-  // Imported entries replace the ones for the same stock and keep the rest.
-  importEntries: (imported: ListEntry[]) => save(imported.reduce(upsert, entries)),
+  clear: () => saveList([]),
+  importEntries: (imported: ListEntry[]) => saveList(imported.reduce(upsert, entries)),
 };
 
 export function useMyList() {
@@ -195,7 +181,6 @@ export function storeSort(key: SortKey) {
   }
 }
 
-// Removes the list and every remembered choice (language, theme, palette, last stock, sort order).
 export function deleteBrowserData() {
   try {
     for (const key of ALL_KEYS) localStorage.removeItem(key);
@@ -204,5 +189,5 @@ export function deleteBrowserData() {
     // Nothing could be stored in the first place.
   }
   entries = [];
-  notify();
+  notifyListeners();
 }

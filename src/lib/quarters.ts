@@ -23,22 +23,21 @@ export interface QuarterRow {
   surprise: number | null;
 }
 
-// Revenue and EPS joined by quarter, the latest first.
 export function quarterRows(revenue: QuarterFigure[], eps: QuarterFigure[], count = 4): QuarterRow[] {
-  const revenueAt = new Map(revenue.map((q) => [periodTime(q.period), q.value]));
-  const epsAt = new Map(eps.map((q) => [periodTime(q.period), q]));
+  const revenueAt = new Map(revenue.map((quarter) => [periodTime(quarter.period), quarter.value]));
+  const epsAt = new Map(eps.map((quarter) => [periodTime(quarter.period), quarter]));
   const times = [...new Set([...revenueAt.keys(), ...epsAt.keys()])].sort((a, b) => a - b);
 
   return times
     .map((time, i) => {
-      const now = revenueAt.get(time) ?? null;
-      const before = revenueAt.get(times[i - 1]);
+      const currentRevenue = revenueAt.get(time) ?? null;
+      const previousRevenue = revenueAt.get(times[i - 1]);
       const reported = epsAt.get(time);
       const estimate = reported?.estimate ?? null;
       return {
         time,
-        revenue: now,
-        revenueChange: now !== null && before ? (now / before - 1) * 100 : null,
+        revenue: currentRevenue,
+        revenueChange: currentRevenue !== null && previousRevenue ? (currentRevenue / previousRevenue - 1) * 100 : null,
         eps: reported?.value ?? null,
         estimate,
         surprise: reported && estimate ? ((reported.value - estimate) / Math.abs(estimate)) * 100 : null,

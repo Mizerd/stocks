@@ -40,7 +40,6 @@ export interface Filters {
 
 export interface FundFilters {
   fundCats: FundCategory[];
-  // Fund companies, as the sources name them.
   companies: string[];
 }
 
@@ -68,7 +67,6 @@ export function capEur(stock: StockSummary, fx: FxRates | undefined): number | n
   return stock.marketCap === null ? null : toEur(stock.marketCap, stock.currency, fx);
 }
 
-// A limit that is set leaves out stocks whose figure is unknown.
 export function filterStocks(stocks: StockSummary[], filters: Filters, fx: FxRates | undefined, now = new Date()): StockSummary[] {
   const query = normalizeSearchText(filters.query);
   return stocks.filter((stock) => {
@@ -111,21 +109,23 @@ function sortValue(stock: StockSummary, { sort, fx, sectorName, now = new Date()
   }
 }
 
-// Unknown values go last whichever way the column is sorted.
+function compareValues(left: string | number | null, right: string | number | null, descending: boolean, locale: string) {
+  if (left === right) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  const order = typeof left === 'string' ? left.localeCompare(String(right), locale) : left - Number(right);
+  return descending ? -order : order;
+}
+
 export function sortStocks(stocks: StockSummary[], options: SortOptions): StockSummary[] {
-  const sign = options.desc ? -1 : 1;
-  return [...stocks].sort((a, b) => {
-    const x = sortValue(a, options);
-    const y = sortValue(b, options);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    if (typeof x === 'string') return sign * x.localeCompare(String(y), options.locale);
-    return sign * (x - Number(y));
-  });
+  return [...stocks].sort((left, right) =>
+    compareValues(sortValue(left, options), sortValue(right, options), options.desc, options.locale),
+  );
 }
 
 function listParam<T extends string>(params: URLSearchParams, name: string, allowed: readonly T[]): T[] {
-  const given = (params.get(name) ?? '').split(',');
-  return allowed.filter((value) => given.includes(value));
+  const requested = (params.get(name) ?? '').split(',');
+  return allowed.filter((value) => requested.includes(value));
 }
 
 function choiceParam<T extends string>(params: URLSearchParams, name: string, allowed: readonly T[], fallback: T): T {
@@ -137,12 +137,11 @@ function numberParam(params: URLSearchParams, name: string, min: number, max: nu
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-// A catalogue stock under its current symbol; any other well-formed symbol is looked up in the universe later.
 function pickSymbol(value: string): string | null {
-  const inst = findInstrument(value);
-  if (inst) return inst.kind === 'stock' ? inst.symbol : null;
-  const upper = value.trim().toUpperCase();
-  return isSymbolShaped(upper) ? upper : null;
+  const instrument = findInstrument(value);
+  if (instrument) return instrument.kind === 'stock' ? instrument.symbol : null;
+  const symbol = value.trim().toUpperCase();
+  return isSymbolShaped(symbol) ? symbol : null;
 }
 
 // Older links use pick=none for an empty comparison.
@@ -159,7 +158,6 @@ export function parseState(params: URLSearchParams): ScreenerState {
   return {
     type: choiceParam(params, 'type', SCREENER_TYPES, DEFAULTS.type),
     fundCats: listParam(params, 'fcat', FUND_CATEGORIES),
-    // Any company name is accepted; one no fund has simply matches nothing.
     companies: (params.get('fco') ?? '').split(',').filter(Boolean).slice(0, 10),
     fsort: choiceParam(params, 'fsort', FUND_SORT_KEYS, DEFAULTS.fsort),
     fdesc: params.get('forder') !== 'asc',
@@ -177,7 +175,6 @@ export function parseState(params: URLSearchParams): ScreenerState {
   };
 }
 
-// Only what differs from the defaults goes into the URL.
 export function toSearchParams(state: ScreenerState): URLSearchParams {
   const params = new URLSearchParams();
   if (state.type !== DEFAULTS.type) params.set('type', state.type);
@@ -221,14 +218,9 @@ function fundSortValue(fund: FundRow, sort: FundSortKey): string | number | null
   }
 }
 
-// Unknown values go last whichever way the column is sorted; ties keep name order.
 export function sortFunds(funds: FundRow[], sort: FundSortKey, desc: boolean, locale: string): FundRow[] {
-  const sign = desc ? -1 : 1;
-  return [...funds].sort((a, b) => {
-    const x = fundSortValue(a, sort);
-    const y = fundSortValue(b, sort);
-    if (x === null || y === null) return x === y ? a.name.localeCompare(b.name, locale) : x === null ? 1 : -1;
-    const order = typeof x === 'string' ? x.localeCompare(String(y), locale) : x - Number(y);
-    return sign * order || a.name.localeCompare(b.name, locale);
+  return [...funds].sort((left, right) => {
+    const order = compareValues(fundSortValue(left, sort), fundSortValue(right, sort), desc, locale);
+    return order || left.name.localeCompare(right.name, locale);
   });
 }

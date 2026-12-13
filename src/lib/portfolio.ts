@@ -1,9 +1,9 @@
 import type { FxRates, Sector, StockSummary } from '../../shared/types';
 import { toEur } from './api';
 import type { ListEntry, SortKey } from './myList';
+import { returnsPct } from './indicators';
 import { rangePosition } from './returns';
 
-// A list entry with both a quantity and a purchase price. Entries without them are only watched.
 export type Holding = ListEntry & { quantity: number; buyPrice: number };
 
 export const hasPosition = (entry: ListEntry): entry is Holding => entry.quantity != null && entry.buyPrice != null;
@@ -32,12 +32,10 @@ export interface Valuation {
   dayPct: number;
 }
 
-// Values every entry that has a position, in euros. Watched entries and ones without a quote
-// or an exchange rate are left out.
 export function valuePortfolio(entries: ListEntry[], stocks: StockSummary[], fx: FxRates, cashEur = 0): Valuation {
   const positions: Position[] = [];
   for (const holding of entries.filter(hasPosition)) {
-    const stock = stocks.find((s) => s.symbol === holding.symbol);
+    const stock = stocks.find((candidate) => candidate.symbol === holding.symbol);
     const valueEur = stock && toEur(holding.quantity * stock.price, stock.currency, fx);
     const costEur = stock && toEur(holding.quantity * holding.buyPrice, stock.currency, fx);
     if (!stock || valueEur == null || costEur == null) continue;
@@ -53,14 +51,14 @@ export function valuePortfolio(entries: ListEntry[], stocks: StockSummary[], fx:
       weight: 0,
     });
   }
-  const sum = (pick: (p: Position) => number) => positions.reduce((total, p) => total + pick(p), 0);
-  const holdingsEur = sum((p) => p.valueEur);
+  const sum = (getAmount: (position: Position) => number) => positions.reduce((total, position) => total + getAmount(position), 0);
+  const holdingsEur = sum((position) => position.valueEur);
   const totalEur = holdingsEur + cashEur;
-  const costEur = sum((p) => p.costEur);
-  const dayEur = sum((p) => p.dayEur);
-  for (const p of positions) p.weight = totalEur ? p.valueEur / totalEur : 0;
+  const costEur = sum((position) => position.costEur);
+  const dayEur = sum((position) => position.dayEur);
+  for (const position of positions) position.weight = totalEur ? position.valueEur / totalEur : 0;
   return {
-    positions: positions.sort((a, b) => b.valueEur - a.valueEur),
+    positions: positions.sort((left, right) => right.valueEur - left.valueEur),
     holdingsEur,
     totalEur,
     costEur,
@@ -78,42 +76,41 @@ export interface Slice {
   share: number;
 }
 
-// Value per sector, largest first, with any cash ("X") last.
 export function allocation(valuation: Valuation, cashEur: number): Slice[] {
   const bySector = new Map<Sector | 'O' | 'N', number>();
-  for (const p of valuation.positions) {
-    const sector = p.stock.kind === 'fund' ? 'N' : (p.stock.sector ?? 'O');
-    bySector.set(sector, (bySector.get(sector) ?? 0) + p.valueEur);
+  for (const position of valuation.positions) {
+    const sector = position.stock.kind === 'fund' ? 'N' : (position.stock.sector ?? 'O');
+    bySector.set(sector, (bySector.get(sector) ?? 0) + position.valueEur);
   }
   const slices: Slice[] = [...bySector.entries()]
     .map(([sector, valueEur]) => ({ sector, valueEur, share: valueEur / valuation.totalEur }))
-    .sort((a, b) => b.valueEur - a.valueEur);
+    .sort((left, right) => right.valueEur - left.valueEur);
   if (cashEur > 0) slices.push({ sector: 'X', valueEur: cashEur, share: cashEur / valuation.totalEur });
   return slices;
 }
 
 // Percentage return of today's holdings over a set of aligned closes, at today's exchange rates.
 export function portfolioReturns(positions: Position[], closes: number[][], fx: FxRates): number[] {
-  const length = Math.max(0, ...closes.map((c) => c.length));
+  const dayCount = Math.max(0, ...closes.map((prices) => prices.length));
   const values: number[] = [];
-  for (let i = 0; i < length; i++) {
+  for (let day = 0; day < dayCount; day++) {
     let total = 0;
-    positions.forEach((p, k) => {
-      if (closes[k].length) total += toEur(p.holding.quantity * closes[k][i], p.stock.currency, fx) ?? 0;
-    });
+    for (const [index, position] of positions.entries()) {
+      if (!closes[index].length) continue;
+      const value = position.holding.quantity * closes[index][day];
+      total += toEur(value, position.stock.currency, fx) ?? 0;
+    }
     values.push(total);
   }
-  return values.map((v) => (v / values[0] - 1) * 100);
+  return returnsPct(values);
 }
 
-// One line of the list table: the entry with its quote and, if it has one, its valued position.
 export interface Row {
   entry: ListEntry;
   stock?: StockSummary;
   position?: Position;
 }
 
-// Where the price sits in its 52-week range, in percent from the low. Null when either end is unknown.
 export function yearRange(stock: StockSummary | undefined): { low: number; high: number; position: number } | null {
   if (!stock || stock.low52 === null || stock.high52 === null) return null;
   const position = rangePosition(stock.low52, stock.high52, stock.price);
@@ -123,8 +120,8 @@ export function yearRange(stock: StockSummary | undefined): { low: number; high:
 export function listRows(entries: ListEntry[], stocks: StockSummary[], valuation: Valuation): Row[] {
   return entries.map((entry) => ({
     entry,
-    stock: stocks.find((s) => s.symbol === entry.symbol),
-    position: valuation.positions.find((p) => p.holding === entry),
+    stock: stocks.find((stock) => stock.symbol === entry.symbol),
+    position: valuation.positions.find((position) => position.holding === entry),
   }));
 }
 
@@ -135,15 +132,16 @@ const SORT_VALUE: Record<Exclude<SortKey, 'symbol'>, (row: Row) => number | unde
   day: (row) => row.stock?.changePct,
 };
 
-// Largest first (symbols A to Z); rows without the figure go last, in alphabetical order.
 export function sortRows(rows: Row[], key: SortKey): Row[] {
-  const bySymbol = (a: Row, b: Row) => a.entry.symbol.localeCompare(b.entry.symbol);
+  const bySymbol = (left: Row, right: Row) => left.entry.symbol.localeCompare(right.entry.symbol);
   if (key === 'symbol') return [...rows].sort(bySymbol);
   const value = SORT_VALUE[key];
-  return [...rows].sort((a, b) => {
-    const x = value(a);
-    const y = value(b);
-    if (x == null || y == null) return x == null && y == null ? bySymbol(a, b) : x == null ? 1 : -1;
-    return y - x || bySymbol(a, b);
+  return [...rows].sort((left, right) => {
+    const leftValue = value(left);
+    const rightValue = value(right);
+    if (leftValue === rightValue) return bySymbol(left, right);
+    if (leftValue == null) return 1;
+    if (rightValue == null) return -1;
+    return rightValue - leftValue || bySymbol(left, right);
   });
 }
