@@ -1,5 +1,6 @@
 import { brand } from '../src/config/brand';
-interface Entry {
+
+interface CacheEntry {
   // Served as is until `fresh`, then served stale while one refresh runs, until `expires`.
   fresh: number;
   expires: number;
@@ -7,7 +8,7 @@ interface Entry {
   refreshing?: boolean;
 }
 
-const memory = new Map<string, Entry>();
+const memory = new Map<string, CacheEntry>();
 const MAX_ENTRIES = 400;
 
 // How long past their freshness live prices may still be served while new ones load. Every quote
@@ -30,8 +31,7 @@ function keep(key: string, value: Promise<unknown>, ttlSeconds: number, graceSec
   if (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value!);
 }
 
-// One refresh per stale entry at a time; if it fails, the stale value stays until it expires.
-function refresh(key: string, entry: Entry, ttlSeconds: number, graceSeconds: number, load: () => Promise<unknown>): void {
+function refresh(key: string, entry: CacheEntry, ttlSeconds: number, graceSeconds: number, load: () => Promise<unknown>): void {
   if (entry.refreshing) return;
   entry.refreshing = true;
   background.push(load().then(
@@ -40,15 +40,12 @@ function refresh(key: string, entry: Entry, ttlSeconds: number, graceSeconds: nu
   ));
 }
 
-// Keeps the result of `load` in this isolate's memory for `ttlSeconds`, so a warm isolate neither
-// fetches nor parses the same thing twice. Concurrent callers share one load; failures are not kept.
-// For `graceSeconds` after that the old result is still returned while `reload` fetches a new one.
 export function memo<T>(key: string, ttlSeconds: number, load: () => Promise<T>, graceSeconds = 0, reload = load): Promise<T> {
-  const hit = memory.get(key);
+  const cached = memory.get(key);
   const now = Date.now();
-  if (hit && hit.expires > now) {
-    if (hit.fresh <= now) refresh(key, hit, ttlSeconds, graceSeconds, reload);
-    return hit.value as Promise<T>;
+  if (cached && cached.expires > now) {
+    if (cached.fresh <= now) refresh(key, cached, ttlSeconds, graceSeconds, reload);
+    return cached.value as Promise<T>;
   }
   const value = load();
   keep(key, value, ttlSeconds, graceSeconds);
@@ -75,12 +72,10 @@ function edgeMatch(key: string): Promise<Response | undefined> {
 }
 
 export async function edgeRead<T>(key: string): Promise<T | null> {
-  const hit = await edgeMatch(key);
-  return hit ? (hit.json() as Promise<T>).catch(() => null) : null;
+  const cached = await edgeMatch(key);
+  return cached ? (cached.json() as Promise<T>).catch(() => null) : null;
 }
 
-// Like memo, and also kept in this data centre's edge cache as JSON, so a fresh isolate reads the parsed
-// result instead of fetching and parsing the source again. `load` must return plain JSON data.
 export function shared<T>(key: string, ttlSeconds: number, load: () => Promise<T>, graceSeconds = 0): Promise<T> {
   const loadAndKeep = async () => {
     const value = await load();
@@ -88,17 +83,17 @@ export function shared<T>(key: string, ttlSeconds: number, load: () => Promise<T
     return value;
   };
   const readEdge = async () => {
-    const hit = await edgeMatch(key);
-    if (!hit) return loadAndKeep();
+    const cached = await edgeMatch(key);
+    if (!cached) return loadAndKeep();
     // Kept in memory only for as long as the edge copy had left.
     const entry = memory.get(key);
     if (entry) {
-      const freshUntil = Date.parse(hit.headers.get('Expires') ?? '') || 0;
+      const freshUntil = Date.parse(cached.headers.get('Expires') ?? '') || 0;
       entry.fresh = Math.min(entry.fresh, freshUntil);
       entry.expires = Math.min(entry.expires, freshUntil + graceSeconds * 1000);
       if (entry.fresh <= Date.now()) refresh(key, entry, ttlSeconds, graceSeconds, loadAndKeep);
     }
-    return hit.json() as Promise<T>;
+    return cached.json() as Promise<T>;
   };
   return memo(key, ttlSeconds, readEdge, graceSeconds, loadAndKeep);
 }
@@ -107,25 +102,23 @@ export function cachedText(url: string, ttlSeconds: number, accept = 'applicatio
   return memo(`text:${url}`, ttlSeconds, () => fetchText(url, accept));
 }
 
-// Parsed once per isolate and TTL. Callers must not modify the result.
 export function cachedJson(url: string, ttlSeconds: number): Promise<any> {
   return memo(`json:${url}`, ttlSeconds, async () => JSON.parse(await fetchText(url)));
 }
 
 export async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
-  const res = await fetchOnce(url, '*/*');
-  return new Uint8Array(await res.arrayBuffer());
+  const response = await fetchOnce(url, '*/*');
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 interface FetchOptions {
   accept?: string;
-  // A form body makes it a POST.
   form?: string;
   timeoutMs?: number;
 }
 
 async function fetchOnce(url: string, accept: string, options: FetchOptions = {}): Promise<Response> {
-  const res = await fetch(url, {
+  const response = await fetch(url, {
     method: options.form ? 'POST' : 'GET',
     body: options.form,
     headers: {
@@ -137,17 +130,16 @@ async function fetchOnce(url: string, accept: string, options: FetchOptions = {}
     },
     signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
   });
-  if (!res.ok) throw new UpstreamError(`${new URL(url).hostname} answered ${res.status}`);
-  return res;
+  if (!response.ok) throw new UpstreamError(`${new URL(url).hostname} answered ${response.status}`);
+  return response;
 }
 
-// Fetches an upstream URL as text with a timeout and one retry. A source that timed out once is not waited on again.
 export async function fetchText(url: string, accept = 'application/json', options: FetchOptions = {}): Promise<string> {
   try {
     return await (await fetchOnce(url, accept, options)).text();
-  } catch (err) {
-    if ((err as Error).name === 'TimeoutError') throw err;
-    await new Promise((r) => setTimeout(r, 400));
+  } catch (error) {
+    if ((error as Error).name === 'TimeoutError') throw error;
+    await new Promise((resolve) => setTimeout(resolve, 400));
     return (await fetchOnce(url, accept, options)).text();
   }
 }
