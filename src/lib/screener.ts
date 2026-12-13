@@ -3,6 +3,7 @@ import type { FundCategory, FundRow, FxRates, Region, Sector, StockSummary } fro
 import { FUND_CATEGORIES } from '../../shared/funds';
 import { toEur } from './api';
 import { dayMove } from './market';
+import { normalizeSearchText } from './search';
 
 export const SECTORS: Sector[] = ['T', 'C', 'D', 'S', 'F', 'E', 'H', 'U', 'I', 'M'];
 export const REGIONS: Region[] = ['US', 'EU', 'BAL'];
@@ -71,9 +72,9 @@ export function capEur(stock: StockSummary, fx: FxRates | undefined): number | n
 
 // A limit that is set leaves out stocks whose figure is unknown.
 export function filterStocks(stocks: StockSummary[], filters: Filters, fx: FxRates | undefined, now = new Date()): StockSummary[] {
-  const query = filters.query.trim().toLowerCase();
+  const query = normalizeSearchText(filters.query);
   return stocks.filter((stock) => {
-    if (query && !stock.symbol.toLowerCase().includes(query) && !stock.name.toLowerCase().includes(query)) return false;
+    if (query && !normalizeSearchText(stock.symbol).includes(query) && !normalizeSearchText(stock.name).includes(query)) return false;
     if (filters.sectors.length > 0 && !(stock.sector && filters.sectors.includes(stock.sector))) return false;
     if (filters.regions.length > 0 && !filters.regions.includes(stock.region)) return false;
     if (filters.capMin > 0) {
@@ -202,9 +203,9 @@ export function toSearchParams(state: ScreenerState): URLSearchParams {
 }
 
 export function filterFunds(funds: FundRow[], query: string, filters: FundFilters): FundRow[] {
-  const q = query.trim().toLowerCase();
+  const search = normalizeSearchText(query);
   return funds.filter((fund) => {
-    if (q && !fund.name.toLowerCase().includes(q) && !fund.isin.toLowerCase().includes(q) && !(fund.company ?? '').toLowerCase().includes(q)) return false;
+    if (search && ![fund.name, fund.isin, fund.company ?? ''].some((text) => normalizeSearchText(text).includes(search))) return false;
     if (filters.fundCats.length > 0 && !(fund.category && filters.fundCats.includes(fund.category))) return false;
     if (filters.companies.length > 0 && !filters.companies.includes(fund.company ?? '')) return false;
     return true;

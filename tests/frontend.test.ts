@@ -1,3 +1,4 @@
+import { searchInstruments } from '../src/lib/search';
 import { stock } from './stock';
 import { EXCHANGES } from '../shared/exchanges';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -186,6 +187,15 @@ describe('series alignment', () => {
 
   it('ignores warm-up bars', () => {
     expect(alignCloses([history([[1, 10], [2, 11]], 1)]).times).toEqual([2]);
+  });
+});
+
+describe('stock search', () => {
+  const ignitis = stock({ symbol: 'IGN1L.VS', name: 'Ignitis grupė' });
+
+  it.each(['ignitis grupe', ' IGNITIS GRUPĖ ', 'Ignitis grupe\u0307', 'iGn1L'])('matches %s without changing spelling', (query) => {
+    expect(searchInstruments(query, [ignitis])[0].name).toBe('Ignitis grupė');
+    expect(filterStocks([ignitis], { ...NO_FILTERS, query }, fx)[0].name).toBe('Ignitis grupė');
   });
 });
 
@@ -695,7 +705,6 @@ describe('funds in the browser', () => {
   });
 
   it('finds funds by name, ISIN and company, after stocks', async () => {
-    const { searchInstruments } = await import('../src/components/Search');
     const all: Listing[] = [{ symbol: 'SWED-A.ST', name: 'Swedbank', kind: 'stock', exchange: 'XSTO', currency: 'SEK', region: 'EU', provider: 'nordic' }, fundRow({}), pension];
     expect(searchInstruments('swedbank', all).map((i) => i.symbol)).toEqual(['SWED-A.ST', 'FUND:SE0015192349']);
     expect(searchInstruments('ee36000197', all).map((i) => i.symbol)).toEqual(['FUND:EE3600019766']);

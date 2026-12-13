@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { direction, useFormat } from '../lib/format';
 import { fundSummary, loadedFunds, withoutCompany } from '../lib/funds';
 import { prefetchProps } from '../lib/prefetch';
+import { searchInstruments } from '../lib/search';
 import { loadedStocks, useListings } from '../lib/universe';
 
 // What a search result is: an index, a fund's company and ISIN, or a stock's exchange.
@@ -26,22 +27,6 @@ export function symbolLabel(inst: Listing, t: (key: string) => string): string {
 export function useSearchable(): Listing[] {
   const universe = useListings();
   return useMemo(() => (universe && universe.length > 0 ? [...INDICES, ...universe] : [...STOCKS, ...INDICES]), [universe]);
-}
-
-// Symbol or name starting with the query first, then containing it. A fund is also found by its ISIN and company.
-export function searchInstruments(query: string, all: readonly Listing[]): Listing[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const starts: Listing[] = [];
-  const contains: Listing[] = [];
-  for (const i of all) {
-    const symbol = i.symbol.toLowerCase();
-    const name = i.name.toLowerCase();
-    const isin = i.kind === 'fund' ? shortSymbol(symbol) : '';
-    if (symbol.startsWith(q) || name.startsWith(q) || (isin && isin.startsWith(q))) starts.push(i);
-    else if (symbol.includes(q) || name.includes(q) || (i.company ?? '').toLowerCase().includes(q)) contains.push(i);
-  }
-  return [...starts, ...contains].slice(0, 8);
 }
 
 // On phones the field hides behind a button until `expanded`; Escape or leaving the field folds it again.

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Listing } from '../../../shared/types';
 import { useT } from '../../i18n';
-import { placeOf, searchInstruments, symbolLabel, useSearchable } from '../Search';
+import { searchInstruments } from '../../lib/search';
+import { placeOf, symbolLabel, useSearchable } from '../Search';
 
 interface Props {
   id: string;
