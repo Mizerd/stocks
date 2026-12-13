@@ -1,26 +1,23 @@
-/* Colour tokens for the light, dark and colour-blind palettes.
-   Components only ever use these variables, never raw colours. */
-
 body{margin:0;background:#F2F3F5}
 body:has(.t-dark){background:#000000}
 
 .vp{
-  --paper:#F2F3F5;   /* page background (bottom layer) */
-  --card:#FFFFFF;    /* panel background */
-  --ink:#0E1014;     /* primary text, rules, solid controls */
-  --ink2:#3C414A;    /* secondary text, labels */
-  --ink3:#5B616B;    /* tertiary text, axis labels */
-  --hair:#D3D6DC;    /* hairline dividers, panel borders, grid lines */
-  --brass:#975A00;   /* accent as text or line (active nav, alerts, SMA 20) */
-  --gild:#D18A12;    /* accent as decoration only (logo dot, barometer arc) */
-  --up:#0A7A3D;      /* gain */
-  --down:#C8261C;    /* loss */
-  --upbg:#DDF3E4;    /* gain badge background */
-  --downbg:#FCE3E0;  /* loss badge background */
-  --sel:#EBEDF1;     /* selected / hover fill, chart area fill, bar tracks */
-  --mark:#5A37D8;    /* the point picked on a chart: dot and price tag */
-  --onmark:#FFFFFF;  /* text on --mark */
-  --hmflat:#E4E6EB;  /* heatmap tile without a move: the base of every step colour */
+  --paper:#F2F3F5;
+  --card:#FFFFFF;
+  --ink:#0E1014;
+  --ink2:#3C414A;
+  --ink3:#5B616B;
+  --hair:#D3D6DC;
+  --brass:#975A00;
+  --gild:#D18A12; /* Decorative only. Use --brass for text contrast. */
+  --up:#0A7A3D;
+  --down:#C8261C;
+  --upbg:#DDF3E4;
+  --downbg:#FCE3E0;
+  --sel:#EBEDF1;
+  --mark:#5A37D8;
+  --onmark:#FFFFFF;
+  --hmflat:#E4E6EB;
 }
 .vp.t-dark{--paper:#000000;--card:#111214;--ink:#F5F6F8;--ink2:#C4C8CE;--ink3:#979CA5;--hair:#2A2D32;--brass:#F2B84B;--gild:#F2B84B;--up:#2FC46B;--down:#FF5C50;--upbg:#0E2D1B;--downbg:#3A1513;--sel:#1E2024;--mark:#4DA3FF;--onmark:#000000;--hmflat:#383B42}
 .vp.cb{--up:#0B5FC0;--down:#B23F00;--upbg:#DCE9FA;--downbg:#FCE6D6;--mark:var(--ink);--onmark:var(--paper)}
