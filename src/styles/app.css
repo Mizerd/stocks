@@ -403,6 +403,8 @@
 }
 
 /* Screener: filters beside the results on wide screens, a collapsible panel above them otherwise. */
+.comparison-selection{position:sticky;top:0;z-index:3;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:10px 0;background:var(--card);border-bottom:1px solid var(--hair)}
+.comparison-selection button{min-height:40px}
 .scr{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);align-items:start}
 .flt-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:20px 32px}
 .flt-tog{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px -8px -8px 0;border-radius:var(--radius-sm)}

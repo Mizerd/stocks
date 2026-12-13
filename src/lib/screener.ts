@@ -58,12 +58,10 @@ export const NO_FILTERS: Filters = {
   query: '', sectors: [], regions: [], capMin: 0, peMax: PE_NO_LIMIT, dyMin: 0, direction: 'all',
 };
 
-const DEFAULT_PICKS = ['AAPL', 'ASML.AS', 'IGN1L.VS'];
-
 export const NO_FUND_FILTERS: FundFilters = { fundCats: [], companies: [] };
 
 const DEFAULTS: ScreenerState = {
-  ...NO_FILTERS, ...NO_FUND_FILTERS, type: 'stocks', sort: 'cap', desc: true, picks: DEFAULT_PICKS, range: '1Y', fsort: 'ret', fdesc: true,
+  ...NO_FILTERS, ...NO_FUND_FILTERS, type: 'stocks', sort: 'cap', desc: true, picks: [], range: '1Y', fsort: 'ret', fdesc: true,
 };
 
 export function capEur(stock: StockSummary, fx: FxRates | undefined): number | null {
@@ -147,9 +145,8 @@ function pickSymbol(value: string): string | null {
   return isSymbolShaped(upper) ? upper : null;
 }
 
-// ?pick=AAPL&pick=MSFT and ?pick=AAPL,MSFT both work; ?pick=none means the user cleared the defaults.
+// Older links use pick=none for an empty comparison.
 function picksParam(params: URLSearchParams): string[] {
-  if (!params.has('pick')) return DEFAULT_PICKS;
   const symbols = params
     .getAll('pick')
     .flatMap((value) => value.split(','))
@@ -193,7 +190,7 @@ export function toSearchParams(state: ScreenerState): URLSearchParams {
   if (state.direction !== DEFAULTS.direction) params.set('dir', state.direction);
   if (state.sort !== DEFAULTS.sort) params.set('sort', state.sort);
   if (!state.desc) params.set('order', 'asc');
-  if (state.picks.join(',') !== DEFAULT_PICKS.join(',')) params.set('pick', state.picks.join(',') || 'none');
+  if (state.picks.length) params.set('pick', state.picks.join(','));
   if (state.range !== DEFAULTS.range) params.set('range', state.range);
   if (state.fundCats.length > 0) params.set('fcat', state.fundCats.join(','));
   if (state.companies.length > 0) params.set('fco', state.companies.join(','));

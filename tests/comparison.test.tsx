@@ -1,3 +1,5 @@
+import { ComparisonSelection } from '../src/components/screener/ComparisonSelection';
+import { parseState, toSearchParams } from '../src/lib/screener';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { History } from '../shared/types';
@@ -59,5 +61,24 @@ describe('comparison price returns', () => {
     expect(markup).toContain('AAPL +25.0%, MSFT —');
     expect(markup.match(/>\+25\.0%<\/span>/g)).toHaveLength(2);
     expect(markup).not.toMatch(/87\.0%|91\.0%/);
+  });
+});
+
+describe('comparison selection', () => {
+  it('starts empty and preserves explicit picks and cleared links', () => {
+    expect(parseState(new URLSearchParams()).picks).toEqual([]);
+    expect(parseState(new URLSearchParams('pick=none')).picks).toEqual([]);
+    const state = parseState(new URLSearchParams('pick=MSFT&pick=AAPL,MSFT&q=apple'));
+    expect(state.picks).toEqual(['MSFT', 'AAPL']);
+    expect(toSearchParams({ ...state, picks: [] }).toString()).toBe('q=apple');
+  });
+
+  it('shows every selected symbol and a separate clear action', () => {
+    const markup = renderToStaticMarkup(
+      <ComparisonSelection symbols={['AAPL', 'IGN1L.VS']} onRemove={vi.fn()} onClear={vi.fn()} />,
+    );
+    expect(markup).toContain('Remove from comparison: AAPL');
+    expect(markup).toContain('Remove from comparison: IGN1L.VS');
+    expect(markup).toContain('Clear comparison');
   });
 });

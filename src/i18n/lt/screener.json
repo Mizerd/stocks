@@ -61,6 +61,7 @@
   "pickL": "Pažymėti palyginimui",
   "emptyH": "Nė viena akcija neatitinka šių filtrų.",
   "emptyP": "Pabandykite atlaisvinti kurią nors ribą arba išvalyti paiešką.",
+  "clearComparison": "Išvalyti palyginimą",
   "cmp": "Palyginimas",
   "cmpNote": "Grąža procentais nuo laikotarpio pradžios",
   "comparisonDates": "Kainos grąža nuo {start} iki {end}",

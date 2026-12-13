@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { STOCKS } from '../../shared/catalog';
 import { Compare } from '../components/screener/Compare';
+import { ComparisonSelection } from '../components/screener/ComparisonSelection';
 import { Filters, FundFilterPanel } from '../components/screener/Filters';
 import { FundResults } from '../components/screener/FundResults';
 import { ResultsTable } from '../components/screener/ResultsTable';
@@ -81,7 +82,7 @@ export function Screener() {
   const histories = useSummaries([...new Set([...ALWAYS_LOADED, ...state.picks, ...visible.map((s) => s.symbol)])]);
   const stocks = quoted.map((s) => withHistory(s, histories.get(s.symbol)));
   const found = sortStocks(filterStocks(stocks, state, fx), sortOptions);
-  const picked = state.picks.flatMap((symbol) => stocks.find((s) => s.symbol === symbol) ?? []);
+  const selectedStocks = state.picks.flatMap((symbol) => stocks.find((s) => s.symbol === symbol) ?? []);
   const needsHistory = state.peMax < PE_NO_LIMIT || state.dyMin > 0 || HISTORY_KEYS.includes(state.sort);
 
   return (
@@ -192,6 +193,7 @@ export function Screener() {
                 <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink3)' }}>{t('screener.histNote', { n: f.num(histories.size, 0) })}</p>
               )}
 
+              <ComparisonSelection symbols={state.picks} onRemove={togglePick} onClear={() => update({ picks: [] })} />
               <ResultsTable
                 stocks={found.slice(0, shown)}
                 sort={state.sort}
@@ -218,7 +220,7 @@ export function Screener() {
 
           <section className="cols">
             <Compare
-              selectedStocks={picked}
+              selectedStocks={selectedStocks}
               fx={fx}
               range={state.range}
               onRange={(range) => update({ range })}

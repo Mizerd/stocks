@@ -61,6 +61,7 @@
   "pickL": "Tick to compare",
   "emptyH": "No stock matches these filters.",
   "emptyP": "Try loosening a limit or clearing the search.",
+  "clearComparison": "Clear comparison",
   "cmp": "Compare",
   "cmpNote": "Return in percent since the start of the period",
   "comparisonDates": "Price return from {start} to {end}",
